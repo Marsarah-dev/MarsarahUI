@@ -63,6 +63,7 @@ C. Existing UI Ideas
 * Show player HP and death count with Online Players.
 * Indicate Corpse Run status, for example by coloring the player name.
 * Show feasts stats on hover.
+* Separate DN crafting tabs between Casts and the rest.
 
 D. New UI Features
 ------------------
