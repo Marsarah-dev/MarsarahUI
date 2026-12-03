@@ -6,7 +6,7 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UIContainerSize
 	{
-		private static readonly LogManager log = new LogManager("UI Container Size", LogManager.LogLevel.Info);
+		private static readonly LogManager log = new LogManager("UI Container Size", LogManager.LogLevel.Warning);
 
 		private const float WardrobeGridScale = 0.75f;
 

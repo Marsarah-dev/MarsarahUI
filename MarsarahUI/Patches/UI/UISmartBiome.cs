@@ -2,6 +2,7 @@
 using MarsarahUI.Managers;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 using MarsarahUI.Patches.Logic;
 
 namespace MarsarahUI.Patches.UI
@@ -44,7 +45,7 @@ namespace MarsarahUI.Patches.UI
 		[HarmonyPatch(typeof(Minimap), "UpdateBiome")]
 		private static class MoveBiomeMinimapText_Patch
 		{
-			private static void Prefix(ref Text ___m_biomeNameSmall, ref Player player)
+			private static void Prefix(TMP_Text ___m_biomeNameSmall, Player player)
 			{
 				if (ZNet.instance != null && ZNet.instance.IsDedicated()) return;
 				if (!ConfigManager.EffectiveShowSmartBiome)
@@ -164,6 +165,10 @@ namespace MarsarahUI.Patches.UI
 				displayName = UIAlternateBiomeNames.GetSmartBiomeDisplayName(candidate =>
 				{
 					UIBiomeText.text = candidate;
+
+					if (oneRow && UIBiomeText.preferredWidth > width + 0.5f)
+						return false;
+
 					return UIBiomeText.preferredHeight <= maximumHeight + 0.5f;
 				});
 			}

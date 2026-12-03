@@ -84,7 +84,12 @@ namespace MarsarahUI.Patches.UI
 				float maximumHeight = biomeText.GetPreferredValues(referenceText, width, 10000f).y;
 
 				string displayName = GetLimitedDisplayName(baseBiome, alternateNames, candidate =>
-					biomeText.GetPreferredValues(candidate, width, 10000f).y <= maximumHeight + 0.5f);
+				{
+					if (oneRow && biomeText.GetPreferredValues(candidate, 10000f, 10000f).x > width + 0.5f)
+						return false;
+
+					return biomeText.GetPreferredValues(candidate, width, 10000f).y <= maximumHeight + 0.5f;
+				});
 
 				biomeText.text = displayName;
 
@@ -128,44 +133,43 @@ namespace MarsarahUI.Patches.UI
 
 				if (fits(fullName))
 					return fullName;
+			}
+			else
+			{
+				for (int visible = alternates.Count; visible >= 1; visible--)
+				{
+					string candidate = biome + ": " + string.Join(", ", alternates.GetRange(0, visible));
 
-				return TruncateToFit(alternates[0], fits);
+					int hidden = alternates.Count - visible;
+
+					if (hidden > 0)
+						candidate += " +" + hidden;
+
+					if (fits(candidate))
+						return candidate;
+				}
 			}
 
-			for (int visible = alternates.Count; visible >= 1; visible--)
+			// Preserve the main biome and shorten the highest-priority alternate.
+			string alternateName = alternates[0];
+			string suffix = alternates.Count > 1 ? " +" + (alternates.Count - 1) : string.Empty;
+
+			for (int length = alternateName.Length - 1; length >= 3; length--)
 			{
-				string candidate = biome + ": " + string.Join(", ", alternates.GetRange(0, visible));
-
-				int hidden = alternates.Count - visible;
-
-				if (hidden > 0)
-					candidate += " +" + hidden;
+				string shortenedName = alternateName.Substring(0, length).TrimEnd() + "…";
+				string candidate = biome + ": " + shortenedName + suffix;
 
 				if (fits(candidate))
 					return candidate;
 			}
 
-			string compactName = alternates[0] + " +" + (alternates.Count - 1);
+			// Preserve the main biome and summarize all alternate biomes.
+			string compactName = biome + " +" + alternates.Count;
 
 			if (fits(compactName))
 				return compactName;
 
-			return TruncateToFit(biome + " +" + alternates.Count, fits);
-		}
-
-		private static string TruncateToFit(string value, Func<string, bool> fits)
-		{
-			if (fits(value)) return value;
-
-			for (int length = value.Length - 1; length > 0; length--)
-			{
-				string candidate = value.Substring(0, length).TrimEnd() + "…";
-
-				if (fits(candidate))
-					return candidate;
-			}
-
-			return fits("…") ? "…" : string.Empty;
+			return biome;
 		}
 
 		internal static string GetSmartBiomeDisplayName(Func<string, bool> fits)
