@@ -1,6 +1,6 @@
 # <strong> Marsarah UI </strong>
 
-**Version:** 1.7.0  
+**Version:** 1.7.1  
 **Author:** Marsarah
 
 ---
@@ -301,6 +301,16 @@ https://paypal.me/Marsarah9
 - Displays resource requirements as **required / owned** values in build and crafting requirement displays.
 - Example: `2/20` when 2 Wood is required and 20 is owned.
 - Automatically steps aside when **Craft From Containers** is installed.
+
+### <strong>🔧 Expanded Grausten Chest View</strong>
+- Expands the Grausten Chest inventory window to display all 40 slots without scrolling.
+- Preserves the original item slot size.
+- Does not affect other containers.
+
+### <strong>🔧 Compact Wardrobe View</strong>
+- Expands the Wardrobe inventory window to display all 50 slots without scrolling.
+- Reduces item slot sizes to 75% of their original size.
+- Does not affect other containers.
 
 ### <strong>🔧 Enemy Nameplate Mode</strong>
 - Reworks character nameplates with larger health bars, clearer colors and increased display distance.

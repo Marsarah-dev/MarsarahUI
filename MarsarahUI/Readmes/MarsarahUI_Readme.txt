@@ -1,4 +1,4 @@
-Marsarah UI v1.7.0
+Marsarah UI v1.7.1
 ================================================================
 Marsarah UI is a standalone collection of UI and information improvements for Valheim.
 The features originally started as the UI section of Marsarah Tweaks and have now been separated into their own mod so players can use the interface improvements without installing the gameplay tweaks.
@@ -516,6 +516,29 @@ MOD CONFIGS
   If Craft From Containers is installed, Marsarah UI leaves this display untouched.
 
 
+---------------- [Expanded Grausten Chest View] ----------------
+► Description:
+  Expands the Grausten Chest inventory window to display all 40 item slots without scrolling.
+  Preserves the original item slot size and arrangement.
+
+► Details:
+  Only affects the Grausten Chest with its vanilla inventory capacity.
+  Other containers retain their original inventory appearance.
+  Disabling the feature restores the vanilla container layout.
+
+
+------------------- [Compact Wardrobe View] --------------------
+► Description:
+  Expands the Wardrobe inventory window and reduces item slot sizes to display all 50 slots without scrolling.
+
+► Details:
+  Item slots are displayed at 75% of their original size.
+  Preserves the original 5-column, 10-row inventory arrangement.
+  Only affects the Wardrobe with its vanilla inventory capacity.
+  Other containers retain their original inventory appearance.
+  Disabling the feature restores the vanilla container layout.
+
+
 -------------------- [Enemy Nameplate Mode] -------------------
 ► Description:
   Reworks character nameplates with larger health bars, clearer colors and optional health information.
@@ -793,6 +816,16 @@ Blaxxun-bloop - ServerSync
 
 VERSION HISTORY
 ================================================================
+
+v1.7.1
+- Fixes:
+  - Fixed Alternate Biome Names hiding the main biome name when there is insufficient space.
+  - Main biome name is now always prioritized, with alternate names shortened or summarized when necessary.
+
+- Updates:
+  - Added Expanded Grausten Chest View, displaying all 40 inventory slots without scrolling.
+  - Added Compact Wardrobe View, displaying all 50 inventory slots without scrolling by reducing slot sizes to 75%.
+  - Both container views can be enabled or disabled independently.
 
 v1.7.0
 - Updates:

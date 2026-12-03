@@ -7,17 +7,23 @@ IMPLEMENTED - NOT RELEASED
 
 A. Fixes
 ------------------------
+* Alternate Biome Names
+  - Fixed the main biome name disappearing when alternate biome names exceed the available space.
+  - Main biome name is now always prioritized, with alternate names shortened or summarized when necessary.
 
 B. Updates
 ------------------------
+* Expanded Grausten Chest View
+  - Added a configurable expanded inventory window that displays all 40 slots without scrolling.
+
+* Compact Wardrobe View
+  - Added a configurable expanded inventory window with reduced slot sizes (75%) that displays all 50 slots without scrolling.
 
 C. New additions
 ------------------------
 
 D. In Progress
 ------------------------
-* Extend Grausten Chest view so no scrolling is needed. Maybe look into the Drawers/Wardrobe - that one is very vertical.
-* Alt biome name in one row hides the main biome name because there is not enough horizontal space. 
 
 ============================================================
 TO IMPLEMENT / VERIFY

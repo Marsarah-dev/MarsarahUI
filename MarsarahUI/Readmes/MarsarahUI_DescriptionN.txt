@@ -1,6 +1,6 @@
 [size=5][b]Marsarah UI[/b][/size]
 
-[b]Version:[/b] 1.7.0
+[b]Version:[/b] 1.7.1
 [b]Author:[/b] Marsarah
 
 [line]
@@ -302,6 +302,16 @@ My mods are and will always be free to use. If you'd like to support my work, yo
 - Example: [b]2/20[/b].
 - Steps aside when [b]Craft From Containers[/b] is installed.
 
+[size=4][b]🔧 Expanded Grausten Chest View[/b][/size]
+- Expands the Grausten Chest inventory window to display all 40 slots without scrolling.
+- Preserves the original item slot size.
+- Does not affect other containers.
+
+[size=4][b]🔧 Compact Wardrobe View[/b][/size]
+- Expands the Wardrobe inventory window to display all 50 slots without scrolling.
+- Reduces item slot sizes to 75% of their original size.
+- Does not affect other containers.
+
 [size=4][b]🔧 Enemy Nameplate Mode[/b][/size]
 - Larger health bars, clearer colors and increased nameplate display distance.
 - Distinct colors for bosses, enemies, neutral/tamed characters, players and PVP-enabled players.
@@ -392,6 +402,16 @@ Thanks for checking out Marsarah UI!
 Blaxxun-bloop - for ServerSync
 
 [size=5][b]📜 Version History[/b][/size]
+
+[size=4][b]v1.7.1[/b][/size]
+[b]Fixes:[/b]
+- Fixed Alternate Biome Names hiding the main biome name when there is insufficient space.
+- Main biome name is now always prioritized, with alternate names shortened or summarized when necessary.
+
+[b]Updates:[/b]
+- Added Expanded Grausten Chest View, displaying all 40 inventory slots without scrolling.
+- Added Compact Wardrobe View, displaying all 50 inventory slots without scrolling by reducing slot sizes to 75%.
+- Both container views can be enabled or disabled independently.
 
 [size=4][b]v1.7.0[/b][/size]
 [b]Updates:[/b]

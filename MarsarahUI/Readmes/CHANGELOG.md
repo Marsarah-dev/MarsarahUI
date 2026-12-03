@@ -1,5 +1,15 @@
 ## <strong> 📜 Version History </strong>
 
+v1.7.1
+- **Fixes:**
+  - Fixed Alternate Biome Names hiding the main biome name when there is insufficient space.
+  - Main biome name is now always prioritized, with alternate names shortened or summarized when necessary.
+
+- **Updates:**
+  - Added Expanded Grausten Chest View, displaying all 40 inventory slots without scrolling.
+  - Added Compact Wardrobe View, displaying all 50 inventory slots without scrolling by reducing slot sizes to 75%.
+  - Both container views can be enabled or disabled independently.
+
 v1.7.0
 - **Updates:**
   - Enhanced Notifications now updates repeated auto-pickup ON/OFF notifications in place instead of stacking them as separate entries.
