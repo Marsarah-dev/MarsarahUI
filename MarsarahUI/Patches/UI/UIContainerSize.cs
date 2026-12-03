@@ -8,11 +8,14 @@ namespace MarsarahUI.Patches.UI
 	{
 		private static readonly LogManager log = new LogManager("UI Container Size", LogManager.LogLevel.Info);
 
+		private const float WardrobeGridScale = 0.75f;
+
 		private static ContainerLayout originalLayout;
 		private static RectTransform failedPanel;
 
 		private class ContainerLayout
 		{
+			internal Container Container;
 			internal RectTransform Panel;
 			internal RectTransform TakeAll;
 			internal RectTransform StackAll;
@@ -24,6 +27,8 @@ namespace MarsarahUI.Patches.UI
 			internal Vector2 StackAllPosition;
 			internal Vector2 SunkenSize;
 			internal Vector2 PanelPosition;
+			internal Vector3 GridScale;
+			internal Vector2 GridPivot;
 			internal float AdditionalHeight;
 		}
 
@@ -32,11 +37,11 @@ namespace MarsarahUI.Patches.UI
 		{
 			private static void Postfix(InventoryGui __instance, Container ___m_currentContainer)
 			{
+				float gridScale = GetContainerScale(___m_currentContainer);
+
 				bool shouldExpand =
-					ConfigManager.EffectiveExpandedGraustenChest &&
-					___m_currentContainer != null &&
-					__instance.m_container.gameObject.activeInHierarchy &&
-					IsGraustenChest(___m_currentContainer);
+					gridScale > 0f &&
+					__instance.m_container.gameObject.activeInHierarchy;
 
 				if (!shouldExpand)
 				{
@@ -44,14 +49,14 @@ namespace MarsarahUI.Patches.UI
 					return;
 				}
 
-				if (originalLayout != null && originalLayout.Panel != __instance.m_container)
+				if (originalLayout != null && (originalLayout.Panel != __instance.m_container || originalLayout.Container != ___m_currentContainer))
 				{
 					RestoreLayout();
 				}
 
 				if (originalLayout == null)
 				{
-					ExpandLayout(__instance, ___m_currentContainer);
+					ExpandLayout(__instance, ___m_currentContainer, gridScale);
 				}
 
 				CorrectPanelPosition();
@@ -76,14 +81,37 @@ namespace MarsarahUI.Patches.UI
 			}
 		}
 
-		private static bool IsGraustenChest(Container container)
+		private static float GetContainerScale(Container container)
 		{
+			if (container == null) return 0f;
+
+			Inventory inventory = container.GetInventory();
+
+			if (inventory == null) return 0f;
+
 			string prefabName = container.gameObject.name;
 
-			return prefabName == "piece_chest_grausten(Clone)" || prefabName == "piece_chest_grausten";
+			switch (prefabName)
+			{
+				case "piece_chest_grausten":
+				case "piece_chest_grausten(Clone)":
+					if (ConfigManager.EffectiveExpandedGraustenChest && inventory.GetWidth() == 8 && inventory.GetHeight() == 5)
+						return 1f;
+
+					break;
+
+				case "piece_chest_warderobe":
+				case "piece_chest_warderobe(Clone)":
+					if (ConfigManager.EffectiveCompactWardrobe && inventory.GetWidth() == 5 && inventory.GetHeight() == 10)
+						return WardrobeGridScale;
+
+					break;
+			}
+
+			return 0f;
 		}
 
-		private static void ExpandLayout(InventoryGui inventoryGui, Container container)
+		private static void ExpandLayout(InventoryGui inventoryGui, Container container, float gridScale)
 		{
 			RectTransform panel = inventoryGui.m_container;
 			InventoryGrid grid = inventoryGui.ContainerGrid;
@@ -91,8 +119,6 @@ namespace MarsarahUI.Patches.UI
 
 			if (panel == null || grid == null || inventory == null) return;
 			if (failedPanel == panel) return;
-
-			if (inventory.GetWidth() != 8 || inventory.GetHeight() != 5) return;
 
 			RectTransform gridRect = grid.transform as RectTransform;
 			RectTransform takeAll = panel.Find("TakeAll") as RectTransform;
@@ -102,17 +128,18 @@ namespace MarsarahUI.Patches.UI
 			if (gridRect == null || grid.m_gridRoot == null || takeAll == null || stackAll == null || sunken == null)
 			{
 				failedPanel = panel;
-				log.Warn("Could not resolve Grausten Chest inventory layout.");
+				log.Warn("Could not resolve container inventory layout.");
 				return;
 			}
 
-			float requiredHeight = inventory.GetHeight() * grid.m_elementSpace;
+			float requiredHeight = inventory.GetHeight() * grid.m_elementSpace * gridScale;
 			float additionalHeight = Mathf.Max(0f, requiredHeight - gridRect.rect.height);
 
-			if (additionalHeight <= 0f) return;
+			if (additionalHeight <= 0f && gridScale == 1f) return;
 
 			originalLayout = new ContainerLayout
 			{
+				Container = container,
 				Panel = panel,
 				TakeAll = takeAll,
 				StackAll = stackAll,
@@ -123,9 +150,10 @@ namespace MarsarahUI.Patches.UI
 				TakeAllPosition = takeAll.anchoredPosition,
 				StackAllPosition = stackAll.anchoredPosition,
 				SunkenSize = sunken.sizeDelta,
-
 				PanelPosition = panel.anchoredPosition,
-				AdditionalHeight = additionalHeight,
+				GridScale = grid.m_gridRoot.localScale,
+				GridPivot = grid.m_gridRoot.pivot,
+				AdditionalHeight = additionalHeight
 			};
 
 			panel.sizeDelta = originalLayout.PanelSize + new Vector2(0f, additionalHeight);
@@ -135,9 +163,17 @@ namespace MarsarahUI.Patches.UI
 
 			sunken.sizeDelta = originalLayout.SunkenSize + new Vector2(0f, additionalHeight);
 
+			if (gridScale != 1f)
+			{
+				RectTransform gridRoot = grid.m_gridRoot;
+
+				gridRoot.localScale = new Vector3(originalLayout.GridScale.x * gridScale, originalLayout.GridScale.y * gridScale, originalLayout.GridScale.z);
+				gridRoot.pivot = new Vector2(0.5f, 1f);
+			}
+
 			RefreshGrid(grid);
 
-			log.Info($"Expanded Grausten Chest view by {additionalHeight:0.##} UI units.");
+			log.Info($"Expanded {container.gameObject.name} view by {additionalHeight:0.##} UI units | Grid scale: {gridScale * 100f:0.##}%.");
 		}
 
 		private static void RestoreLayout()
@@ -154,6 +190,12 @@ namespace MarsarahUI.Patches.UI
 			layout.StackAll.anchoredPosition = layout.StackAllPosition;
 			layout.Sunken.sizeDelta = layout.SunkenSize;
 			layout.Panel.anchoredPosition = layout.PanelPosition;
+
+			if (layout.Grid != null && layout.Grid.m_gridRoot != null)
+			{
+				layout.Grid.m_gridRoot.localScale = layout.GridScale;
+				layout.Grid.m_gridRoot.pivot = layout.GridPivot;
+			}
 
 			RefreshGrid(layout.Grid);
 
