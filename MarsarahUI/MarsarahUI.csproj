@@ -104,6 +104,7 @@
     <Compile Include="Patches\UI\UIAlternateBiomeNames.cs" />
     <Compile Include="Patches\UI\UIAshlandsHeatLevel.cs" />
     <Compile Include="Patches\UI\UIBoatHealth.cs" />
+    <Compile Include="Patches\UI\UIContainerSize.cs" />
     <Compile Include="Patches\UI\UICraftingTabs.cs" />
     <Compile Include="Patches\UI\UIBoatSpeed.cs" />
     <Compile Include="Patches\UI\UIBossPowerExpiration.cs" />

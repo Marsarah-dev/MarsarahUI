@@ -349,6 +349,7 @@ namespace MarsarahUI.Managers
 			// ===== Items & Interaction
 			public static readonly ConfigMetadata UIBiomeSortedCraftingTabs = new ConfigMetadata("Biome-Sorted Crafting Tabs", "Organizes crafting recipes into contextual tabs (separated by biome and type). Choose Scrolling, MultipleRows, or Off.", ConfigSections.ItemsInteraction, 80);
 			public static readonly ConfigMetadata UIShowOwnedResources = new ConfigMetadata("Show Owned Resources In Build Menu", "Displays the total amount of resources in the player's inventory in addition to the required resource amount for the selected piece or recipe in the build or crafting menu.", ConfigSections.ItemsInteraction, 70);
+			public static readonly ConfigMetadata UIExpandedGraustenChest = new ConfigMetadata("Expanded Grausten Chest View", "Expands the Grausten Chest inventory window to display all item slots without scrolling. Does not affect other containers.", ConfigSections.ItemsInteraction, 65);
 			public static readonly ConfigMetadata UIEnemyNameplateMode = new ConfigMetadata("Enemy Nameplate Mode", "Changes the way enemy nameplates are displayed by changing bar style and colors and alerted/aggravated status. Has different ways of showing HP.", ConfigSections.ItemsInteraction, 60);
 			public static readonly ConfigMetadata UITamingProgress = new ConfigMetadata("Show Taming Progress", "Displays current taming percentage of animals that are acclimatizing under the HP bar. This is independent of Enemy Nameplate Mode.", ConfigSections.ItemsInteraction, 50);
 			public static readonly ConfigMetadata UIItemQualityIndicatorMode = new ConfigMetadata("Item Quality Indicator Mode", "Changes the way item quality is displayed by converting the vanilla number to symbols.", ConfigSections.ItemsInteraction, 40);
@@ -436,6 +437,7 @@ namespace MarsarahUI.Managers
 		// ===== Items & Interaction
 		public static ConfigEntry<BiomeCraftingTabsMode> BiomeCraftingTabsChoice;
 		public static ConfigEntry<bool> ShowOwnedResources;
+		public static ConfigEntry<bool> ExpandedGraustenChest;
 		public static ConfigEntry<EnemyNameplateMode> EnemyNameplateChoice;
 		public static ConfigEntry<bool> ShowTamingProgress;
 		public static ConfigEntry<ItemQualityMode> ItemQualityIndicatorChoice;
@@ -560,6 +562,7 @@ namespace MarsarahUI.Managers
 		public static bool EffectiveBiomeSortedCraftingTabs => EffectiveBiomeCraftingTabsChoice != BiomeCraftingTabsMode.Off;
 
 		public static bool EffectiveShowOwnedResources => ShowOwnedResources.Value;
+		public static bool EffectiveExpandedGraustenChest => ExpandedGraustenChest.Value;
 		public static EnemyNameplateMode EffectiveEnemyNameplateChoice => ResolveEnum(EnemyNameplateChoice, EnemyNameplatesOverride, EnemyNameplateModeOverride.UserChoice);
 		public static bool EffectiveShowTamingProgress => ResolveBool(ShowTamingProgress, TamingProgressOverride);
 		public static ItemQualityMode EffectiveItemQualityIndicatorChoice => ItemQualityIndicatorChoice.Value;
@@ -675,6 +678,7 @@ namespace MarsarahUI.Managers
 			// ===== Items & Interaction
 			BiomeCraftingTabsChoice = CreateConfig(Configs.UIBiomeSortedCraftingTabs, BiomeCraftingTabsMode.Scrolling);
 			ShowOwnedResources = CreateConfig(Configs.UIShowOwnedResources, true);
+			ExpandedGraustenChest = CreateConfig(Configs.UIExpandedGraustenChest, true);
 			EnemyNameplateChoice = CreateConfig(Configs.UIEnemyNameplateMode, EnemyNameplateMode.BarsWithHealth);
 			ShowTamingProgress = CreateConfig(Configs.UITamingProgress, true);
 			ItemQualityIndicatorChoice = CreateConfig(Configs.UIItemQualityIndicatorMode, ItemQualityMode.Horizontal);
