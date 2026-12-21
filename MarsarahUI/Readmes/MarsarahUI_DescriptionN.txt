@@ -1,6 +1,6 @@
 [size=5][b]Marsarah UI[/b][/size]
 
-[b]Version:[/b] 1.7.1
+[b]Version:[/b] 1.7.2
 [b]Author:[/b] Marsarah
 
 [line]
@@ -130,7 +130,7 @@ My mods are and will always be free to use. If you'd like to support my work, yo
 - Color-codes the biome name according to equipped armor and upgrade level.
 - Colors progress from [b]purple[/b] through red, orange, yellow and [b]green[/b].
 - Evaluates progression from Meadows through Deep North; other biomes display in white.
-- Includes Bear, Vilebone and Lox Fur armor.
+- Displays biomes in [b]green[/b] while wearing the Crown of Valheim.
 - Accounts for [b]MarsarahTweaks Gear Upgrade Unlock[/b] when Tweaks is installed and the feature is enabled.
 
 [size=4][b]🔧 Alternate Biome Names[/b][/size]
@@ -402,6 +402,10 @@ Thanks for checking out Marsarah UI!
 Blaxxun-bloop - for ServerSync
 
 [size=5][b]📜 Version History[/b][/size]
+
+[size=4][b]v1.7.2[/b][/size]
+[b]Updates:[/b]
+- Smart Biome now accounts for the Crown of Valheim, displaying biomes in green while the Crown is worn.
 
 [size=4][b]v1.7.1[/b][/size]
 [b]Fixes:[/b]

@@ -220,7 +220,7 @@ namespace MarsarahUI.Patches.Logic
 		{
 			if (string.IsNullOrEmpty(biome)) return Color.white;
 
-			Dictionary<string, BiomeWeights> biomeWeights =	CompatibilityManager.TweaksGearUpgradeUnlockEnabled ? unlockedBiomeWeights : defaultBiomeWeights;
+			Dictionary<string, BiomeWeights> biomeWeights = CompatibilityManager.TweaksGearUpgradeUnlockEnabled ? unlockedBiomeWeights : defaultBiomeWeights;
 
 			if (!biomeWeights.ContainsKey(biome)) return Color.white;
 

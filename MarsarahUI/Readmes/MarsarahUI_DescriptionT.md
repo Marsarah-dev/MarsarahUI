@@ -1,6 +1,6 @@
 # <strong> Marsarah UI </strong>
 
-**Version:** 1.7.1  
+**Version:** 1.7.2  
 **Author:** Marsarah
 
 ---
@@ -130,7 +130,7 @@ https://paypal.me/Marsarah9
 - Replaces the normal minimap biome text with a color-coded indicator based on equipped armor and upgrade level.
 - Colors progress from **purple** for severely undergeared through red, orange, yellow and **green** for well prepared.
 - Evaluates progression from Meadows through Deep North. Other biomes display in white.
-- Includes Bear, Vilebone and Lox Fur armor.
+- Displays biomes in **green** while wearing the Crown of Valheim.
 - If **MarsarahTweaks** is installed and **Gear Upgrade Unlock** is enabled, Smart Biome adjusts its expected armor ranges accordingly.
 
 ### <strong>🔧 Alternate Biome Names</strong>

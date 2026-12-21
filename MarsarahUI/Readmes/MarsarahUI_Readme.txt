@@ -1,4 +1,4 @@
-Marsarah UI v1.7.1
+Marsarah UI v1.7.2
 ================================================================
 Marsarah UI is a standalone collection of UI and information improvements for Valheim.
 The features originally started as the UI section of Marsarah Tweaks and have now been separated into their own mod so players can use the interface improvements without installing the gameplay tweaks.
@@ -182,6 +182,9 @@ MOD CONFIGS
   Mistlands
   Ashlands
   Deep North
+
+► Crown of Valheim:
+  While wearing the Crown of Valheim, all biomes with configured gear ranges display in green regardless of equipped armor and armor quality.
 
 ► MarsarahTweaks Compatibility:
   If Tweaks is installed and Gear Upgrade Unlock is enabled, Smart Biome uses expanded expected armor ranges where Tweaks permits earlier level-4 upgrades.
@@ -816,6 +819,10 @@ Blaxxun-bloop - ServerSync
 
 VERSION HISTORY
 ================================================================
+
+v1.7.2
+- Updates:
+  - Smart Biome now accounts for the Crown of Valheim, displaying biomes in green while the Crown is worn.
 
 v1.7.1
 - Fixes:

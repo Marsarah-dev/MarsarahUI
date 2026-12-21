@@ -1,5 +1,9 @@
 ## <strong> 📜 Version History </strong>
 
+v1.7.2
+- **Updates:**
+  - Smart Biome now accounts for the Crown of Valheim, displaying biomes in green while the Crown is worn.
+
 v1.7.1
 - **Fixes:**
   - Fixed Alternate Biome Names hiding the main biome name when there is insufficient space.
