@@ -97,7 +97,10 @@ namespace MarsarahUI.Patches.UI
 
 				if (!UIBiomeText.enabled) return;
 
-				UIBiomeText.color = SmartBiomeLogic.GetBiomeColor(playerArmorWeight, currentBiome);
+				Player player = Player.m_localPlayer;
+				bool crownMode = player != null && player.InCrownMode();
+
+				UIBiomeText.color = SmartBiomeLogic.GetBiomeColor(playerArmorWeight, currentBiome, crownMode);
 				UpdateBiomeText();
 			}
 		}

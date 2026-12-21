@@ -7,7 +7,7 @@ namespace MarsarahUI.Patches.Logic
 {
 	internal static class SmartBiomeLogic
 	{
-		private static readonly LogManager log = new LogManager("Gear Progression", LogManager.LogLevel.Warning);
+		private static readonly LogManager log = new LogManager("Smart Biome Logic", LogManager.LogLevel.Warning);
 
 		internal enum ThreatLevel
 		{
@@ -216,16 +216,15 @@ namespace MarsarahUI.Patches.Logic
 			}
 		}
 
-		internal static Color GetBiomeColor(int armorWeight, string biome)
+		internal static Color GetBiomeColor(int armorWeight, string biome, bool crownMode)
 		{
 			if (string.IsNullOrEmpty(biome)) return Color.white;
 
-			Dictionary<string, BiomeWeights> biomeWeights =
-				CompatibilityManager.TweaksGearUpgradeUnlockEnabled
-					? unlockedBiomeWeights
-					: defaultBiomeWeights;
+			Dictionary<string, BiomeWeights> biomeWeights =	CompatibilityManager.TweaksGearUpgradeUnlockEnabled ? unlockedBiomeWeights : defaultBiomeWeights;
 
 			if (!biomeWeights.ContainsKey(biome)) return Color.white;
+
+			if (crownMode) return GetThreatColor(ThreatLevel.Safe);
 
 			return GetThreatColor(GetThreatLevel(armorWeight, biome));
 		}
