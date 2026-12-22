@@ -19,6 +19,33 @@ namespace MarsarahUI.Patches.UI
 		private static Text UIDayText;
 
 		private static readonly MethodInfo getCurrentDayMethod = AccessTools.Method(typeof(EnvMan), "GetCurrentDay");
+		private static readonly Func<EnvMan, int> getCurrentDay = CreateCurrentDayGetter();
+
+		private static TimeMode lastClockMode = TimeMode.Off;
+		private static int lastClockHours = -1;
+		private static int lastClockMinutes = -1;
+
+		private static int lastFormattedDay = -1;
+		private static string dayString;
+
+		private static Func<EnvMan, int> CreateCurrentDayGetter()
+		{
+			if (getCurrentDayMethod == null)
+			{
+				log.Warn("Failed to locate EnvMan.GetCurrentDay.");
+				return null;
+			}
+
+			try
+			{
+				return (Func<EnvMan, int>)Delegate.CreateDelegate(typeof(Func<EnvMan, int>), getCurrentDayMethod);
+			}
+			catch (Exception ex)
+			{
+				log.Warn($"Failed to create current day delegate. Falling back to reflection: {ex.Message}");
+				return null;
+			}
+		}
 
 		[HarmonyPatch(typeof(EnvMan), "Update")]
 		private static class TimeAndDay_EnvManPatch
@@ -26,7 +53,8 @@ namespace MarsarahUI.Patches.UI
 			private static void Prefix(EnvMan __instance, ref float ___m_smoothDayFraction)
 			{
 				bool dayEnabled = ConfigManager.EffectiveShowCurrentDay;
-				bool timeEnabled = ConfigManager.EffectiveTimeChoice != TimeMode.Off;
+				TimeMode timeMode = ConfigManager.EffectiveTimeChoice;
+				bool timeEnabled = timeMode != TimeMode.Off;
 
 				if (!dayEnabled && !timeEnabled) return;
 
@@ -35,42 +63,54 @@ namespace MarsarahUI.Patches.UI
 
 				if (dayEnabled)
 				{
-					if (getCurrentDayMethod != null)
+					if (getCurrentDay != null)
+					{
+						CurrentDay = getCurrentDay(__instance);
+					}
+					else if (getCurrentDayMethod != null)
 					{
 						CurrentDay = (int)getCurrentDayMethod.Invoke(__instance, null);
 					}
 				}
 
-				if (timeEnabled)
+				if (!timeEnabled) return;
+
+				if (timeMode == TimeMode.DayPhases)
 				{
-					if (ConfigManager.EffectiveTimeChoice == TimeMode.DayPhases)
+					TimeString = GetStringFromFraction(___m_smoothDayFraction);
+					lastClockMode = timeMode;
+
+					return;
+				}
+
+				int hours = (int)(___m_smoothDayFraction * 24f);
+				int minutes = (int)((___m_smoothDayFraction * 24f - hours) * 60f);
+
+				if (lastClockMode == timeMode && lastClockHours == hours && lastClockMinutes == minutes && TimeString != null)
+					return;
+
+				lastClockMode = timeMode;
+				lastClockHours = hours;
+				lastClockMinutes = minutes;
+
+				string minutesString = minutes < 10 ? "0" + minutes : minutes.ToString();
+
+				if (timeMode == TimeMode.DigitalClock12Hour)
+				{
+					string period = hours >= 12 ? "PM" : "AM";
+					int displayHours = hours % 12;
+
+					if (displayHours == 0)
 					{
-						TimeString = GetStringFromFraction(___m_smoothDayFraction);
+						displayHours = 12;
 					}
-					else
-					{
-						int hours = (int)(___m_smoothDayFraction * 24f);
-						int minutes = (int)((___m_smoothDayFraction * 24f - hours) * 60f);
-						string minutesString = minutes < 10 ? "0" + minutes : minutes.ToString();
 
-						if (ConfigManager.EffectiveTimeChoice == TimeMode.DigitalClock12Hour)
-						{
-							string period = hours >= 12 ? "PM" : "AM";
-							int displayHours = hours % 12;
-
-							if (displayHours == 0)
-							{
-								displayHours = 12;
-							}
-
-							TimeString = displayHours + ":" + minutesString + " " + period;
-						}
-						else
-						{
-							string hoursString = hours < 10 ? "0" + hours : hours.ToString();
-							TimeString = hoursString + ":" + minutesString;
-						}
-					}
+					TimeString = displayHours + ":" + minutesString + " " + period;
+				}
+				else
+				{
+					string hoursString = hours < 10 ? "0" + hours : hours.ToString();
+					TimeString = hoursString + ":" + minutesString;
 				}
 			}
 
@@ -111,7 +151,8 @@ namespace MarsarahUI.Patches.UI
 				if (ZNet.instance != null && ZNet.instance.IsDedicated()) return;
 				if (__instance == null) return;
 
-				bool timeEnabled = ConfigManager.EffectiveTimeChoice != TimeMode.Off;
+				TimeMode timeMode = ConfigManager.EffectiveTimeChoice;
+				bool timeEnabled = timeMode != TimeMode.Off;
 				bool dayEnabled = ConfigManager.EffectiveShowCurrentDay;
 
 				if (timeEnabled || dayEnabled)
@@ -120,24 +161,44 @@ namespace MarsarahUI.Patches.UI
 
 					bool showTimeAndDayUI = Game.m_noMap ? ShowUI : ShowUI && Minimap.instance != null && Minimap.instance.m_mapSmall != null && Minimap.instance.m_mapSmall.activeInHierarchy;
 
-					UITimeText.enabled = showTimeAndDayUI && timeEnabled;
-					UIDayText.enabled = showTimeAndDayUI && dayEnabled;
+					bool showTime = showTimeAndDayUI && timeEnabled;
+					bool showDay = showTimeAndDayUI && dayEnabled;
+
+					if (UITimeText.enabled != showTime)
+						UITimeText.enabled = showTime;
+
+					if (UIDayText.enabled != showDay)
+						UIDayText.enabled = showDay;
 
 					if (showTimeAndDayUI)
 					{
-						UITimeText.color = ConfigManager.EffectiveTimeChoice == TimeMode.DayPhases && ConfigManager.EffectiveColorDayPhases ? GetColorFromString(TimeString) : Color.white;
-						UIDayText.color = Color.white;
+						Color timeColor = timeMode == TimeMode.DayPhases && ConfigManager.EffectiveColorDayPhases ? GetColorFromString(TimeString) : Color.white;
 
-						UITimeText.text = TimeString;
-						UIDayText.text = "Day " + CurrentDay;
+						if (UITimeText.color != timeColor)
+							UITimeText.color = timeColor;
+
+						if (UIDayText.color != Color.white)
+							UIDayText.color = Color.white;
+
+						if (UITimeText.text != TimeString)
+							UITimeText.text = TimeString;
+
+						if (lastFormattedDay != CurrentDay || dayString == null)
+						{
+							lastFormattedDay = CurrentDay;
+							dayString = "Day " + CurrentDay;
+						}
+
+						if (UIDayText.text != dayString)
+							UIDayText.text = dayString;
 					}
 				}
 				else
 				{
-					if (UITimeText != null)
+					if (UITimeText != null && UITimeText.enabled)
 						UITimeText.enabled = false;
 
-					if (UIDayText != null)
+					if (UIDayText != null && UIDayText.enabled)
 						UIDayText.enabled = false;
 				}
 			}
