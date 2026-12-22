@@ -8,7 +8,10 @@ namespace MarsarahUI.Patches.Logic
 {
 	internal static class SummonCounterLogic
 	{
-		private static readonly LogManager log = new LogManager("Summon Counter Logic", LogManager.LogLevel.Warning);
+		private static readonly LogManager log = new LogManager("Summon Counter Logic", LogManager.LogLevel.Info);
+
+		private const float UpdateInterval = 0.2f;
+		private static float nextUpdateTime;
 
 		internal static int NumSummons { get; private set; }
 		internal static int NumAnimalSummons { get; private set; }
@@ -16,34 +19,38 @@ namespace MarsarahUI.Patches.Logic
 		[HarmonyPatch(typeof(Player), "Update")]
 		private static class SummonCounterPlayerPatch
 		{
-			private static void Prefix(ref Player ___m_localPlayer)
+			private static void Prefix(Player __instance)
 			{
+				if (__instance != Player.m_localPlayer) return;
 				if (ZNet.instance != null && ZNet.instance.IsDedicated()) return;
-				if (___m_localPlayer == null) return;
 				if (!ConfigManager.EffectiveShowSummonCounter) return;
 				if (!UIController.ShowUI) return;
 
+				if (Time.unscaledTime < nextUpdateTime) return;
+				nextUpdateTime = Time.unscaledTime + UpdateInterval;
+
 				List<Character> allCharacters = Character.GetAllCharacters();
+				GameObject localPlayerObject = __instance.gameObject;
 
 				int numSummonedSkeletons = 0;
 				int numSummonedAnimals = 0;
 
 				foreach (Character character in allCharacters)
 				{
-					bool isSkeleton = character.name.Contains("Skeleton_Friendly");
-					bool isAnimal = character.name.Contains("_spiritcaller");
+					if (character == null) continue;
+
+					MonsterAI monsterAI = character.GetBaseAI() as MonsterAI;
+					if (monsterAI == null) continue;
+
+					if (monsterAI.GetFollowTarget() != localPlayerObject) continue;
+
+					string characterName = character.name;
+
+					bool isSkeleton = characterName.Contains("Skeleton_Friendly");
+					bool isAnimal = characterName.Contains("_spiritcaller");
 
 					if (!isSkeleton && !isAnimal) continue;
 					if (isSkeleton && !character.IsTamed()) continue;
-
-					MonsterAI monsterAI = character.GetComponent<MonsterAI>();
-					if (monsterAI == null) continue;
-
-					GameObject followTarget = monsterAI.GetFollowTarget();
-					if (followTarget == null) continue;
-
-					Player targetPlayer = followTarget.GetComponent<Player>();
-					if (targetPlayer != ___m_localPlayer) continue;
 
 					if (isSkeleton)
 					{
@@ -53,6 +60,11 @@ namespace MarsarahUI.Patches.Logic
 					{
 						numSummonedAnimals++;
 					}
+				}
+
+				if (NumSummons != numSummonedSkeletons || NumAnimalSummons != numSummonedAnimals)
+				{
+					log.Info($"Summon counts updated. Skeletons: {numSummonedSkeletons}, Animals: {numSummonedAnimals}.");
 				}
 
 				NumSummons = numSummonedSkeletons;

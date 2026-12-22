@@ -652,7 +652,7 @@ namespace MarsarahUI.Managers
 			ColorDayPhases = CreateConfig(Configs.UIColorDayPhases, true);
 			ShowWeatherForecast = CreateConfig(Configs.UIWeatherForecast, true);
 			ShowSmartBiome = CreateConfig(Configs.UISmartBiome, true);
-			AlternateBiomeDisplayModeChoice = CreateConfig(Configs.UIAlternateBiomeNames, AlternateBiomeDisplayMode.OneRow);
+			AlternateBiomeDisplayModeChoice = CreateConfig(Configs.UIAlternateBiomeNames, AlternateBiomeDisplayMode.TwoRows);
 			ShowBoatSpeed = CreateConfig(Configs.UIBoatSpeed, true);
 			ShowBoatHealth = CreateConfig(Configs.UIBoatHealth, true);
 			ShowOnlinePlayers = CreateConfig(Configs.UIOnlinePlayers, true);

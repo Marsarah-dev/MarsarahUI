@@ -10,14 +10,13 @@ A. Fixes
 
 B. Updates
 ------------------------
-* Smart Biome Indicator
-  - Added Crown of Valheim support, displaying biomes in green while the Crown is worn.
 
 C. New additions
 ------------------------
 
 D. In Progress
 ------------------------
+* Overall mod optimization
 
 ============================================================
 TO IMPLEMENT / VERIFY
