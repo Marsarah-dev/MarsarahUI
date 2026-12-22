@@ -235,7 +235,7 @@ namespace MarsarahUI.Patches.Logic
 
 			bool forecastChanged = availableEnvironmentsChanged || forecastEnv != _lastForecastEnv || forecastPeriod != _lastForecastPeriod;
 
-			if (EnableFutureWeatherLogging && forecastChanged)
+			if (EnableFutureWeatherLogging && forecastChanged && log.ShouldLog(LogManager.LogLevel.Info))
 			{
 				LogFutureWeatherSequence(currentEnvironmentPeriod, biomeSector, isAshlands, isDeepNorth, currentBiome, currentEnv, forecastEnv, timer);
 			}

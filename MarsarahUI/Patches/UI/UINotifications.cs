@@ -435,7 +435,8 @@ namespace MarsarahUI.Patches.UI
 				notificationType = NotificationType.Skill;
 			}
 
-			log.Info($"Intercepted TopLeft notification '{localizedMessage}' through {originalMethod.Name}. Amount: {amount}, Icon: {(icon != null ? icon.name : "none")}.");
+			if (log.ShouldLog(LogManager.LogLevel.Info))
+				log.Info($"Intercepted TopLeft notification '{localizedMessage}' through {originalMethod.Name}. Amount: {amount}, Icon: {(icon != null ? icon.name : "none")}.");
 
 			AddGenericNotification(localizedMessage, icon, amount, false, notificationType, notificationKey);
 		}
@@ -469,7 +470,8 @@ namespace MarsarahUI.Patches.UI
 							existingNotification.AmountText.text = existingNotification.Amount > 0 ? $"+{existingNotification.Amount}" : existingNotification.Amount.ToString();
 						}
 
-						log.Info($"Merged item notification '{message}'. New amount: {existingNotification.Amount}.");
+						if (log.ShouldLog(LogManager.LogLevel.Info))
+							log.Info($"Merged item notification '{message}'. New amount: {existingNotification.Amount}.");
 					}
 					else if (type == NotificationType.Skill || type == NotificationType.State)
 					{
@@ -487,7 +489,8 @@ namespace MarsarahUI.Patches.UI
 							UpdateNotificationLayout(existingNotification);
 						}
 
-						log.Info($"Updated {type} notification '{key}': '{message}'.");
+						if (log.ShouldLog(LogManager.LogLevel.Info))
+							log.Info($"Updated {type} notification '{key}': '{message}'.");
 					}
 
 					return;
@@ -596,7 +599,8 @@ namespace MarsarahUI.Patches.UI
 
 			TrimNotifications();
 
-			log.Info($"Added {type} notification: '{message}' x{amount}.");
+			if (log.ShouldLog(LogManager.LogLevel.Info))
+				log.Info($"Added {type} notification: '{message}' x{amount}.");
 		}
 
 		private static void AddGenericNotification(string message, Sprite icon = null, int amount = 0, bool localize = true, NotificationType type = NotificationType.Info, string key = null)

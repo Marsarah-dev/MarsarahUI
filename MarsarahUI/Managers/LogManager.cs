@@ -32,7 +32,7 @@ namespace MarsarahUI.Managers
 			classLogLevel = level;
 		}
 
-		private bool ShouldLog(LogLevel messageLevel)
+		public bool ShouldLog(LogLevel messageLevel)
 		{
 			return messageLevel <= classLogLevel && messageLevel <= globalLogLevel;
 		}

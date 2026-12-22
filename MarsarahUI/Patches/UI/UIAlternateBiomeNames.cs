@@ -11,7 +11,7 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UIAlternateBiomeNames
 	{
-		private static readonly LogManager log = new LogManager("UI Alternate Biome Names", LogManager.LogLevel.Info);
+		private static readonly LogManager log = new LogManager("UI Alternate Biome Names", LogManager.LogLevel.Warning);
 
 		private static Minimap lastMinimap;
 		private static TMP_Text lastBiomeText;

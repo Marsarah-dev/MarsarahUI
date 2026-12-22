@@ -62,7 +62,7 @@ namespace MarsarahUI.Patches.Logic
 					}
 				}
 
-				if (NumSummons != numSummonedSkeletons || NumAnimalSummons != numSummonedAnimals)
+				if (log.ShouldLog(LogManager.LogLevel.Info) && (NumSummons != numSummonedSkeletons || NumAnimalSummons != numSummonedAnimals))
 				{
 					log.Info($"Summon counts updated. Skeletons: {numSummonedSkeletons}, Animals: {numSummonedAnimals}.");
 				}

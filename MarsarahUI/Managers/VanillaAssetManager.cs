@@ -6,7 +6,7 @@ namespace MarsarahUI.Managers
 {
 	internal static class VanillaAssetManager
 	{
-		private static readonly LogManager log = new LogManager("Vanilla Asset Manager", LogManager.LogLevel.Info);
+		private static readonly LogManager log = new LogManager("Vanilla Asset Manager", LogManager.LogLevel.Warning);
 
 		private static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
 		private static readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();

@@ -9,7 +9,7 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UISmartBiome : UIController
 	{
-		private static readonly LogManager log = new LogManager("UI Smart Biome", LogManager.LogLevel.Info);
+		private static readonly LogManager log = new LogManager("UI Smart Biome", LogManager.LogLevel.Warning);
 
 		private static int playerArmorWeight;
 		private static Heightmap.Biome currentBiomeType;

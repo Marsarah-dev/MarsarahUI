@@ -10,7 +10,7 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UIContainerContents : UIController
 	{
-		private static readonly LogManager log = new LogManager("UI Container Contents", LogManager.LogLevel.Info);
+		private static readonly LogManager log = new LogManager("UI Container Contents", LogManager.LogLevel.Warning);
 
 		private const int MaxDisplayedItems = 10;
 

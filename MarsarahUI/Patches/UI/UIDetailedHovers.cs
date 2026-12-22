@@ -10,7 +10,7 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UIDetailedHovers
 	{
-		private static readonly LogManager log = new LogManager("UI Detailed Hover Info", LogManager.LogLevel.Info);
+		private static readonly LogManager log = new LogManager("UI Detailed Hover Info", LogManager.LogLevel.Warning);
 
 		private static readonly MethodInfo GetHoneyLevelMethod = typeof(Beehive).GetMethod("GetHoneyLevel", BindingFlags.NonPublic | BindingFlags.Instance);
 

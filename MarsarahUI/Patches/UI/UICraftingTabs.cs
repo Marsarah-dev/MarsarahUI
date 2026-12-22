@@ -158,11 +158,13 @@ namespace MarsarahUI.Patches.UI
 
 				UpdateCraftingTabs(__instance);
 
-				log.Info($"Available crafting tabs: {string.Join(", ", availableTabs)}");
+				if (log.ShouldLog(LogManager.LogLevel.Info))
+					log.Info($"Available crafting tabs: {string.Join(", ", availableTabs)}");
 
 				recipes.RemoveAll(recipe => !CraftingTabsLogic.RecipeMatchesSelectedTab(recipe, selectedTab, currentTabProfile));
 
-				log.Info($"{selectedTab} crafting filter: {originalCount} -> {recipes.Count} recipes");
+				if (log.ShouldLog(LogManager.LogLevel.Info))
+					log.Info($"{selectedTab} crafting filter: {originalCount} -> {recipes.Count} recipes");
 			}
 
 			private static void Postfix(InventoryGui __instance)
@@ -275,7 +277,8 @@ namespace MarsarahUI.Patches.UI
 				entries[i].Rect.anchoredPosition = slotPositions[i];
 			}
 
-			log.Info($"Applied crafting recipe order for {currentTabProfile} / {selectedTab}: {entries.Count} recipes.");
+			if (log.ShouldLog(LogManager.LogLevel.Info))
+				log.Info($"Applied crafting recipe order for {currentTabProfile} / {selectedTab}: {entries.Count} recipes.");
 		}
 
 		private static Recipe GetRecipeFromRecipeData(object recipeData)
@@ -1132,7 +1135,8 @@ namespace MarsarahUI.Patches.UI
 
 			string stationName = craftingStation.name.Replace("(Clone)", string.Empty);
 
-			log.Info($"Detected crafting station '{craftingStation.name}' as '{stationName}'.");
+			if (log.ShouldLog(LogManager.LogLevel.Info))
+				log.Info($"Detected crafting station '{craftingStation.name}' as '{stationName}'.");
 
 			switch (stationName)
 			{
