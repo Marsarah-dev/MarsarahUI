@@ -4,6 +4,7 @@ using MarsarahUI.Patches.UI;
 using ServerSync;
 using System;
 using System.IO;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MarsarahUI.Managers
@@ -789,16 +790,44 @@ namespace MarsarahUI.Managers
 			}
 		}
 
-		private static TLocal ResolveEnum<TLocal, TOverride>(ConfigEntry<TLocal> localEntry, ConfigEntry<TOverride> overrideEntry, TOverride userChoice) where TLocal : struct where TOverride : struct
+		private static TLocal ResolveEnum<TLocal, TOverride>(ConfigEntry<TLocal> localEntry, ConfigEntry<TOverride> overrideEntry, TOverride userChoice) where TLocal : struct, Enum where TOverride : struct, Enum
 		{
-			if (!ServerOverridesEnabled.Value || overrideEntry.Value.Equals(userChoice))
+			if (!ServerOverridesEnabled.Value)
 				return localEntry.Value;
 
-			if (Enum.TryParse(overrideEntry.Value.ToString(), out TLocal resolvedValue))
+			TOverride overrideValue = overrideEntry.Value;
+
+			if (EqualityComparer<TOverride>.Default.Equals(overrideValue, userChoice))
+				return localEntry.Value;
+
+			if (EnumOverrideCache<TLocal, TOverride>.Values.TryGetValue(overrideValue, out TLocal resolvedValue))
 				return resolvedValue;
 
-			log.Warn($"Could not resolve server override '{overrideEntry.Definition.Key}' value '{overrideEntry.Value}'. Falling back to local value.");
+			if (Enum.TryParse(overrideValue.ToString(), out resolvedValue))
+				return resolvedValue;
+
+			log.Warn($"Could not resolve server override '{overrideEntry.Definition.Key}' value '{overrideValue}'. Falling back to local value.");
 			return localEntry.Value;
+		}
+
+		private static class EnumOverrideCache<TLocal, TOverride> where TLocal : struct, Enum where TOverride : struct, Enum
+		{
+			public static readonly Dictionary<TOverride, TLocal> Values = BuildValues();
+
+			private static Dictionary<TOverride, TLocal> BuildValues()
+			{
+				Dictionary<TOverride, TLocal> values = new Dictionary<TOverride, TLocal>();
+
+				foreach (TOverride overrideValue in Enum.GetValues(typeof(TOverride)))
+				{
+					if (Enum.TryParse(overrideValue.ToString(), out TLocal resolvedValue))
+					{
+						values[overrideValue] = resolvedValue;
+					}
+				}
+
+				return values;
+			}
 		}
 
 		private static void SetupWatcher()
