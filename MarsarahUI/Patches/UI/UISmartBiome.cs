@@ -9,9 +9,10 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UISmartBiome : UIController
 	{
-		private static readonly LogManager log = new LogManager("UI Smart Biome", LogManager.LogLevel.Warning);
+		private static readonly LogManager log = new LogManager("UI Smart Biome", LogManager.LogLevel.Info);
 
 		private static int playerArmorWeight;
+		private static Heightmap.Biome currentBiomeType;
 		private static string currentBiome;
 
 		private static Text UIBiomeText;
@@ -24,21 +25,24 @@ namespace MarsarahUI.Patches.UI
 		private const float BiomeTextHeight = 30f;
 
 		private static float singleLinePreferredHeight;
-		private static bool lastAlternateTextLayout;
-		private static string lastBiomeTextSignature = string.Empty;
+		private static bool hasBiomeTextLayout;
+		private static string lastDisplayedBiome;
+		private static string lastAlternateSignature;
+		private static ConfigManager.AlternateBiomeDisplayMode lastDisplayMode;
 
 		[HarmonyPatch(typeof(Player), "Update")]
 		private static class SmartBiome_PlayerPatch
 		{
-			private static void Prefix(ref Player ___m_localPlayer)
+			private static void Prefix(Player __instance)
 			{
+				if (__instance != Player.m_localPlayer) return;
 				if (ZNet.instance != null && ZNet.instance.IsDedicated()) return;
-				if (___m_localPlayer == null) return;
 				if (!ConfigManager.EffectiveShowSmartBiome || !ShowUI) return;
 				if (Time.unscaledTime < nextArmorUpdateTime) return;
 
 				nextArmorUpdateTime = Time.unscaledTime + ArmorUpdateInterval;
-				playerArmorWeight = SmartBiomeLogic.GetEquippedArmorWeight(___m_localPlayer);
+
+				playerArmorWeight = SmartBiomeLogic.GetEquippedArmorWeight(__instance);
 			}
 		}
 
@@ -61,11 +65,6 @@ namespace MarsarahUI.Patches.UI
 				if (___m_biomeNameSmall == null || player == null) return;
 
 				___m_biomeNameSmall.enabled = !ShowUI;
-
-				if (ShowUI)
-				{
-					currentBiome = player.GetCurrentBiome().ToString();
-				}
 			}
 		}
 
@@ -98,9 +97,20 @@ namespace MarsarahUI.Patches.UI
 				if (!UIBiomeText.enabled) return;
 
 				Player player = Player.m_localPlayer;
-				bool crownMode = player != null && player.InCrownMode();
+				if (player == null) return;
+
+				Heightmap.Biome biome = player.GetCurrentBiome();
+
+				if (currentBiome == null || currentBiomeType != biome)
+				{
+					currentBiomeType = biome;
+					currentBiome = biome.ToString();
+				}
+
+				bool crownMode = player.InCrownMode();
 
 				UIBiomeText.color = SmartBiomeLogic.GetBiomeColor(playerArmorWeight, currentBiome, crownMode);
+
 				UpdateBiomeText();
 			}
 		}
@@ -136,6 +146,8 @@ namespace MarsarahUI.Patches.UI
 			UIBiomeText.text = "Meadows";
 			singleLinePreferredHeight = UIBiomeText.preferredHeight;
 			UIBiomeText.text = string.Empty;
+
+			hasBiomeTextLayout = false;
 		}
 
 		private static void UpdateBiomeText()
@@ -146,10 +158,12 @@ namespace MarsarahUI.Patches.UI
 
 			bool showAlternate = mode != ConfigManager.AlternateBiomeDisplayMode.Off && UIAlternateBiomeNames.HasAlternateBiomes;
 
-			string signature = currentBiome + "|" + mode + "|" + (showAlternate ? UIAlternateBiomeNames.CurrentAlternateSignature : string.Empty);
+			string alternateSignature = showAlternate ? UIAlternateBiomeNames.CurrentAlternateSignature : string.Empty;
 
-			if (lastBiomeTextSignature == signature && lastAlternateTextLayout == showAlternate)
+			if (hasBiomeTextLayout && lastDisplayedBiome == currentBiome && lastDisplayMode == mode && lastAlternateSignature == alternateSignature)
+			{
 				return;
+			}
 
 			RectTransform textTransform = UIBiomeText.rectTransform;
 			float width = showAlternate ? AlternateBiomeTextWidth : BiomeTextWidth;
@@ -184,8 +198,12 @@ namespace MarsarahUI.Patches.UI
 				textTransform.sizeDelta = new Vector2(width, BiomeTextHeight + additionalHeight);
 			}
 
-			lastAlternateTextLayout = showAlternate;
-			lastBiomeTextSignature = signature;
+			lastDisplayedBiome = currentBiome;
+			lastDisplayMode = mode;
+			lastAlternateSignature = alternateSignature;
+			hasBiomeTextLayout = true;
+
+			log.Info($"Smart Biome text layout updated: {displayName}.");
 		}
 
 		private static string GetBiomeDisplayName(string biome)

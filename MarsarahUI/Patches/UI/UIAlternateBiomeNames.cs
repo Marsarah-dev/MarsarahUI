@@ -3,7 +3,6 @@ using HarmonyLib;
 using MarsarahUI.Managers;
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using TMPro;
 using System.Linq;
 using MarsarahUI.Patches.Logic;
@@ -12,18 +11,28 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UIAlternateBiomeNames
 	{
-		private static readonly LogManager log = new LogManager("UI Alternate Biome Names", LogManager.LogLevel.Warning);
+		private static readonly LogManager log = new LogManager("UI Alternate Biome Names", LogManager.LogLevel.Info);
 
-		private static readonly FieldInfo biomeNameField = AccessTools.Field(typeof(Minimap), "m_biomeNameSmall");
-		private static readonly MethodInfo updateBiomeMethod = AccessTools.Method(typeof(Minimap), "UpdateBiome", new[] { typeof(Player) });
-		private static string lastDisplayName = string.Empty;
-		private static string vanillaBiomeName = string.Empty;
-		private static string lastBiome = string.Empty;
+		private static Minimap lastMinimap;
+		private static TMP_Text lastBiomeText;
+
+		private static BiomeSector lastSector;
+		private static Heightmap.Biome lastBiome;
+		private static bool hasBiomeData;
 
 		private static readonly List<string> currentAlternateNames = new List<string>();
 		private static string currentBaseBiome = string.Empty;
+
 		internal static string CurrentAlternateSignature { get; private set; } = string.Empty;
 		internal static bool HasAlternateBiomes => currentAlternateNames.Count > 0;
+
+		private static bool hasMinimapLayout;
+		private static bool hasAppliedOverride;
+		private static string lastDisplayName = string.Empty;
+		private static float lastTextWidth;
+		private static float lastFontSize;
+		private static TMP_FontAsset lastFont;
+		private static ConfigManager.AlternateBiomeDisplayMode lastDisplayMode;
 
 		[HarmonyPatch(typeof(Minimap), "UpdateBiome")]
 		private static class AlternateBiome_MinimapPatch
@@ -33,57 +42,120 @@ namespace MarsarahUI.Patches.UI
 				if (ZNet.instance != null && ZNet.instance.IsDedicated()) return;
 				if (__instance == null || player == null || WorldGenerator.instance == null) return;
 
-				// Read the existing vanilla text component without creating or replacing it.
-				TMP_Text biomeText = biomeNameField?.GetValue(__instance) as TMP_Text;
+				TMP_Text biomeText = __instance.m_biomeNameSmall;
 				if (biomeText == null) return;
 
-				string biome = player.GetCurrentBiome().ToString();
-				if (lastBiome != biome)
+				if (lastMinimap != __instance || lastBiomeText != biomeText)
 				{
-					vanillaBiomeName = biomeText.text;
-					lastBiome = biome;
+					ResetCache();
+
+					lastMinimap = __instance;
+					lastBiomeText = biomeText;
 				}
 
-				if (ConfigManager.EffectiveAlternateBiomeDisplayMode == ConfigManager.AlternateBiomeDisplayMode.Off)
+				ConfigManager.AlternateBiomeDisplayMode mode = ConfigManager.EffectiveAlternateBiomeDisplayMode;
+
+				if (mode == ConfigManager.AlternateBiomeDisplayMode.Off)
 				{
-					currentAlternateNames.Clear();
-					CurrentAlternateSignature = string.Empty;
+					if (hasBiomeData || hasAppliedOverride)
+					{
+						RestoreVanillaText(player, biomeText);
+						ClearBiomeData();
+					}
+
 					return;
 				}
 
-				string baseBiome = GetBiomeDisplayName(biome);
-				List<string> alternateNames = new List<string>();
-
+				Heightmap.Biome biome = player.GetCurrentBiome();
 				BiomeSector sector = WorldGenerator.instance.GetBiomeSector(player.transform.position, true);
 
-				if (sector != null && sector.AltBiomes != null)
+				if (!hasBiomeData || lastSector != sector || lastBiome != biome)
 				{
-					foreach (AltBiome alternate in sector.AltBiomes)
-					{
-						if (alternate == null || string.IsNullOrWhiteSpace(alternate.m_name)) continue;
-
-						string shortName = GetShortAlternateName(alternate.m_name.Trim(), baseBiome);
-
-						if (!alternateNames.Contains(shortName))
-							alternateNames.Add(shortName);
-					}
+					UpdateBiomeData(sector, biome);
 				}
 
-				// Order by the same priority used by portal transition images.
-				alternateNames = alternateNames.OrderBy(name => BiomePriority.GetAlternatePriority(biome, name)).ToList();
+				// Smart Biome still needs the cached data, but the
+				// hidden minimap text does not need layout calculations.
+				if (!biomeText.isActiveAndEnabled) return;
 
+				UpdateMinimapText(biomeText, mode);
+			}
+		}
+
+		[HarmonyPatch(typeof(Minimap), "OnDestroy")]
+		private static class AlternateBiome_MinimapDestroyPatch
+		{
+			private static void Postfix(Minimap __instance)
+			{
+				if (ReferenceEquals(lastMinimap, __instance))
+				{
+					ResetCache();
+				}
+			}
+		}
+
+		private static void UpdateBiomeData(BiomeSector sector, Heightmap.Biome biome)
+		{
+			string biomeName = biome.ToString();
+			string baseBiome = GetBiomeDisplayName(biomeName);
+
+			List<string> alternateNames = new List<string>();
+
+			if (sector != null && sector.AltBiomes != null)
+			{
+				foreach (AltBiome alternate in sector.AltBiomes)
+				{
+					if (alternate == null || string.IsNullOrWhiteSpace(alternate.m_name)) continue;
+
+					string shortName = GetShortAlternateName(alternate.m_name.Trim(), baseBiome);
+
+					if (!alternateNames.Contains(shortName))
+					{
+						alternateNames.Add(shortName);
+					}
+				}
+			}
+
+			// Preserve the same priority ordering used by portal transition images.
+			alternateNames = alternateNames.OrderBy(name => BiomePriority.GetAlternatePriority(biomeName, name)).ToList();
+
+			string signature = baseBiome + "|" + string.Join("|", alternateNames);
+
+			if (CurrentAlternateSignature != signature)
+			{
 				currentAlternateNames.Clear();
 				currentAlternateNames.AddRange(alternateNames);
-				currentBaseBiome = baseBiome;
-				CurrentAlternateSignature = baseBiome + "|" + string.Join("|", alternateNames);
 
-				// Measure against the existing vanilla TextMeshPro component.
-				float width = biomeText.rectTransform.rect.width;
-				bool oneRow = ConfigManager.EffectiveAlternateBiomeDisplayMode == ConfigManager.AlternateBiomeDisplayMode.OneRow;
+				currentBaseBiome = baseBiome;
+				CurrentAlternateSignature = signature;
+
+				hasMinimapLayout = false;
+
+				log.Info($"Alternate biome data updated: {signature}.");
+			}
+
+			lastSector = sector;
+			lastBiome = biome;
+			hasBiomeData = true;
+		}
+
+		private static void UpdateMinimapText(TMP_Text biomeText, ConfigManager.AlternateBiomeDisplayMode mode)
+		{
+			float width = biomeText.rectTransform.rect.width;
+			float fontSize = biomeText.fontSize;
+			TMP_FontAsset font = biomeText.font;
+
+			if (!hasMinimapLayout ||
+				lastDisplayMode != mode ||
+				lastTextWidth != width ||
+				lastFontSize != fontSize ||
+				lastFont != font)
+			{
+				bool oneRow = mode == ConfigManager.AlternateBiomeDisplayMode.OneRow;
 				string referenceText = oneRow ? "Mg" : "Mg\nMg";
 				float maximumHeight = biomeText.GetPreferredValues(referenceText, width, 10000f).y;
 
-				string displayName = GetLimitedDisplayName(baseBiome, alternateNames, candidate =>
+				lastDisplayName = GetLimitedDisplayName(currentBaseBiome, currentAlternateNames, candidate =>
 				{
 					if (oneRow && biomeText.GetPreferredValues(candidate, 10000f, 10000f).x > width + 0.5f)
 						return false;
@@ -91,14 +163,60 @@ namespace MarsarahUI.Patches.UI
 					return biomeText.GetPreferredValues(candidate, width, 10000f).y <= maximumHeight + 0.5f;
 				});
 
-				biomeText.text = displayName;
+				lastDisplayMode = mode;
+				lastTextWidth = width;
+				lastFontSize = fontSize;
+				lastFont = font;
 
-				if (lastDisplayName != displayName)
-				{
-					log.Info($"Minimap biome text updated: {displayName}");
-					lastDisplayName = displayName;
-				}
+				hasMinimapLayout = true;
+
+				log.Info($"Minimap biome text layout updated: {lastDisplayName}.");
 			}
+
+			// Vanilla may overwrite the text when its biome sector changes.
+			if (biomeText.text != lastDisplayName)
+			{
+				biomeText.text = lastDisplayName;
+			}
+
+			hasAppliedOverride = true;
+		}
+
+		private static void RestoreVanillaText(Player player, TMP_Text biomeText)
+		{
+			if (!hasAppliedOverride) return;
+
+			if (player != null && biomeText != null && biomeText.text == lastDisplayName)
+			{
+				biomeText.text = player.GetCurrentBiomeData().GetName();
+
+				log.Info("Restored original vanilla biome text.");
+			}
+
+			hasAppliedOverride = false;
+		}
+
+		private static void ClearBiomeData()
+		{
+			currentAlternateNames.Clear();
+			currentBaseBiome = string.Empty;
+			CurrentAlternateSignature = string.Empty;
+
+			lastSector = null;
+			hasBiomeData = false;
+			hasMinimapLayout = false;
+		}
+
+		private static void ResetCache()
+		{
+			ClearBiomeData();
+
+			lastMinimap = null;
+			lastBiomeText = null;
+			lastFont = null;
+			lastDisplayName = string.Empty;
+
+			hasAppliedOverride = false;
 		}
 
 		private static string GetBiomeDisplayName(string biome)
@@ -182,32 +300,19 @@ namespace MarsarahUI.Patches.UI
 
 		internal static void RefreshFromConfig()
 		{
-			if (Minimap.instance == null || Player.m_localPlayer == null) return;
+			hasMinimapLayout = false;
 
 			if (ConfigManager.EffectiveAlternateBiomeDisplayMode == ConfigManager.AlternateBiomeDisplayMode.Off)
 			{
-				TMP_Text biomeText = biomeNameField?.GetValue(Minimap.instance) as TMP_Text;
-				if (biomeText == null) return;
-
-				biomeText.text = vanillaBiomeName;
-				lastDisplayName = string.Empty;
-				currentAlternateNames.Clear();
-				CurrentAlternateSignature = string.Empty;
-
-				log.Info("Alternate biome names disabled. Restored original vanilla biome text.");
-			}
-			else
-			{
-				if (updateBiomeMethod == null)
+				if (lastMinimap == Minimap.instance)
 				{
-					log.Warn("Could not find Minimap.UpdateBiome method.");
-					return;
+					RestoreVanillaText(Player.m_localPlayer, lastBiomeText);
 				}
 
-				updateBiomeMethod.Invoke(Minimap.instance, new object[] { Player.m_localPlayer });
-
-				log.Info("Alternate biome names enabled. Refreshed minimap.");
+				ClearBiomeData();
 			}
+
+			// For enabled modes, the invalidated layout is automatically recalculated on the next normal minimap update.
 		}
 	}
 }
