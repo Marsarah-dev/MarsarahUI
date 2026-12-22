@@ -352,6 +352,7 @@ namespace MarsarahUI.Managers
 			public static readonly ConfigMetadata UIExpandedGraustenChest = new ConfigMetadata("Expanded Grausten Chest View", "Expands the Grausten Chest inventory window to display all item slots without scrolling. Does not affect other containers.", ConfigSections.ItemsInteraction, 65);
 			public static readonly ConfigMetadata UICompactWardrobe = new ConfigMetadata("Compact Wardrobe View", "Expands the Wardrobe inventory window and reduces the size of its item slots to display all 50 slots without scrolling. Does not affect other containers.", ConfigSections.ItemsInteraction, 64);
 			public static readonly ConfigMetadata UIEnemyNameplateMode = new ConfigMetadata("Enemy Nameplate Mode", "Changes the way enemy nameplates are displayed by changing bar style and colors and alerted/aggravated status. Has different ways of showing HP.", ConfigSections.ItemsInteraction, 60);
+			public static readonly ConfigMetadata UIEnemyNameplateDistance = new ConfigMetadata("Enemy Nameplate Distance (%)", "Adjusts the maximum display distance of regular nameplates relative to vanilla. 100% preserves the vanilla distance, 50% halves it, and 200% doubles it. Requires Enemy Nameplate Mode to be enabled.", ConfigSections.ItemsInteraction, 55);
 			public static readonly ConfigMetadata UITamingProgress = new ConfigMetadata("Show Taming Progress", "Displays current taming percentage of animals that are acclimatizing under the HP bar. This is independent of Enemy Nameplate Mode.", ConfigSections.ItemsInteraction, 50);
 			public static readonly ConfigMetadata UIItemQualityIndicatorMode = new ConfigMetadata("Item Quality Indicator Mode", "Changes the way item quality is displayed by converting the vanilla number to symbols.", ConfigSections.ItemsInteraction, 40);
 			public static readonly ConfigMetadata UIItemQualitySymbol = new ConfigMetadata("Symbol For Item Quality", "Choose the symbol used for the item quality indicator. Requires Item Quality Indicator Mode to be enabled.", ConfigSections.ItemsInteraction, 30);
@@ -441,6 +442,7 @@ namespace MarsarahUI.Managers
 		public static ConfigEntry<bool> ExpandedGraustenChest;
 		public static ConfigEntry<bool> CompactWardrobe;
 		public static ConfigEntry<EnemyNameplateMode> EnemyNameplateChoice;
+		public static ConfigEntry<int> EnemyNameplateDistance;
 		public static ConfigEntry<bool> ShowTamingProgress;
 		public static ConfigEntry<ItemQualityMode> ItemQualityIndicatorChoice;
 		public static ConfigEntry<ItemQualitySymbol> ItemQualitySymbolChoice;
@@ -567,6 +569,7 @@ namespace MarsarahUI.Managers
 		public static bool EffectiveExpandedGraustenChest => ExpandedGraustenChest.Value;
 		public static bool EffectiveCompactWardrobe => CompactWardrobe.Value;
 		public static EnemyNameplateMode EffectiveEnemyNameplateChoice => ResolveEnum(EnemyNameplateChoice, EnemyNameplatesOverride, EnemyNameplateModeOverride.UserChoice);
+		public static int EffectiveEnemyNameplateDistance => EnemyNameplateDistance.Value;
 		public static bool EffectiveShowTamingProgress => ResolveBool(ShowTamingProgress, TamingProgressOverride);
 		public static ItemQualityMode EffectiveItemQualityIndicatorChoice => ItemQualityIndicatorChoice.Value;
 		public static ItemQualitySymbol EffectiveItemQualitySymbolChoice => ItemQualitySymbolChoice.Value;
@@ -684,6 +687,7 @@ namespace MarsarahUI.Managers
 			ExpandedGraustenChest = CreateConfig(Configs.UIExpandedGraustenChest, true);
 			CompactWardrobe = CreateConfig(Configs.UICompactWardrobe, true);
 			EnemyNameplateChoice = CreateConfig(Configs.UIEnemyNameplateMode, EnemyNameplateMode.BarsWithHealth);
+			EnemyNameplateDistance = CreateConfig(Configs.UIEnemyNameplateDistance, 200, new AcceptableValueRange<int>(50, 200));
 			ShowTamingProgress = CreateConfig(Configs.UITamingProgress, true);
 			ItemQualityIndicatorChoice = CreateConfig(Configs.UIItemQualityIndicatorMode, ItemQualityMode.Horizontal);
 			ItemQualitySymbolChoice = CreateConfig(Configs.UIItemQualitySymbol, ItemQualitySymbol.Star);
@@ -886,6 +890,11 @@ namespace MarsarahUI.Managers
 				configName == Configs.UIItemQualityColor.Name)
 			{
 				UIItemQuality.UpdateSymbols();
+			}
+
+			if (configName == Configs.UIEnemyNameplateDistance.Name)
+			{
+				UIEnemyNameplates.RefreshDisplayDistance();
 			}
 
 			// ===== Detailed Hovers

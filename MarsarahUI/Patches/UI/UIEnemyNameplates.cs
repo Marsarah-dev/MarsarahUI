@@ -16,7 +16,6 @@ namespace MarsarahUI.Patches.UI
 
 		private const float BarHeight = 14f;
 		private const float BarHeightBoss = 18f;
-		private const float DisplayDistanceMultiplier = 2f;
 
 		private static EnemyHud lastEnemyHud;
 		private static IDictionary cachedHuds;
@@ -130,7 +129,7 @@ namespace MarsarahUI.Patches.UI
 				if (!wasEnabled && enabled)
 				{
 					defaultDistance = __instance.m_maxShowDistance;
-					__instance.m_maxShowDistance = defaultDistance * DisplayDistanceMultiplier;
+					ApplyDisplayDistance(__instance);
 				}
 				else if (wasEnabled && !enabled)
 				{
@@ -226,6 +225,28 @@ namespace MarsarahUI.Patches.UI
 			nameplateCache.Add(hudData, data);
 
 			return data;
+		}
+
+		private static void ApplyDisplayDistance(EnemyHud enemyHud)
+		{
+			if (enemyHud == null || defaultDistance < 0f) return;
+
+			float multiplier = ConfigManager.EffectiveEnemyNameplateDistance / 100f;
+			float distance = defaultDistance * multiplier;
+
+			if (enemyHud.m_maxShowDistance != distance)
+			{
+				enemyHud.m_maxShowDistance = distance;
+			}
+
+			log.Info($"Enemy nameplate distance updated: {distance:0.##}m ({ConfigManager.EffectiveEnemyNameplateDistance}%).");
+		}
+
+		internal static void RefreshDisplayDistance()
+		{
+			if (lastEnemyHud == null || lastMode == EnemyNameplateMode.Off) return;
+
+			ApplyDisplayDistance(lastEnemyHud);
 		}
 
 		private static float GetHeight(RectTransform rect)
