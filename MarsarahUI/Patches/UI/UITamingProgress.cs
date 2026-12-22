@@ -2,7 +2,6 @@
 using MarsarahUI.Managers;
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using TMPro;
@@ -12,18 +11,29 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UITamingProgress : UIController
 	{
-		private static readonly LogManager log = new LogManager("UI Taming Progress", LogManager.LogLevel.Warning);
+		private static readonly LogManager log = new LogManager("UI Taming Progress", LogManager.LogLevel.Info);
 
 		private static readonly FieldInfo hudsField;
 		private static readonly Type hudDataType;
 		private static readonly FieldInfo hudGuiField;
-		private static readonly FieldInfo hudCharacterField;
 		private static readonly MethodInfo getTamenessMethod;
 
+		private static EnemyHud lastEnemyHud;
+		private static IDictionary cachedHuds;
 		private static bool wasEnabled;
-		private static readonly List<TextMeshProUGUI> tamingTexts = new List<TextMeshProUGUI>();
 
-		private static readonly ConditionalWeakTable<object, TextMeshProUGUI> tamingCache = new ConditionalWeakTable<object, TextMeshProUGUI>();
+		private static TMP_FontAsset tamingFont;
+		private static Material tamingFontMaterial;
+
+		private class TamingData
+		{
+			public GameObject Gui;
+			public Tameable Tameable;
+			public TextMeshProUGUI Text;
+			public int LastProgress = -1;
+		}
+
+		private static ConditionalWeakTable<object, TamingData> tamingCache = new ConditionalWeakTable<object, TamingData>();
 
 		static UITamingProgress()
 		{
@@ -37,45 +47,30 @@ namespace MarsarahUI.Patches.UI
 			}
 
 			hudGuiField = hudDataType.GetField("m_gui", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-			hudCharacterField = hudDataType.GetField("m_character", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 			getTamenessMethod = typeof(Tameable).GetMethod("GetTameness", BindingFlags.NonPublic | BindingFlags.Instance);
 
-			if (hudGuiField == null || hudCharacterField == null || getTamenessMethod == null)
+			if (hudGuiField == null || getTamenessMethod == null)
 			{
 				log.Error("Failed to locate one or more fields or methods required for taming progress.");
 			}
 		}
 
-		[HarmonyPatch(typeof(EnemyHud), "ShowHud")]
-		private static class EnemyHud_ShowHud_Taming_Patch
-		{
-			private static void Postfix(EnemyHud __instance, Character c)
-			{
-				if (!ConfigManager.EffectiveShowTamingProgress) return;
-				if (c == null || hudsField == null) return;
-
-				IDictionary huds = hudsField.GetValue(__instance) as IDictionary;
-				if (huds == null || !huds.Contains(c)) return;
-
-				object hudData = huds[c];
-				if (hudData == null) return;
-
-				GameObject guiObject = hudGuiField?.GetValue(hudData) as GameObject;
-				if (guiObject == null) return;
-
-				RectTransform healthTransform = guiObject.transform.Find("Health") as RectTransform;
-				if (healthTransform == null) return;
-
-				AddTamingText(hudData, healthTransform);
-			}
-		}
-
-		[HarmonyPatch(typeof(EnemyHud), "UpdateHuds")]
-		private static class EnemyHud_UpdateHuds_Taming_Patch
+		[HarmonyPatch(typeof(EnemyHud), "LateUpdate")]
+		private static class EnemyHud_LateUpdate_Patch
 		{
 			private static void Postfix(EnemyHud __instance)
 			{
-				if (!ConfigManager.EffectiveShowTamingProgress)
+				if (lastEnemyHud != __instance)
+				{
+					lastEnemyHud = __instance;
+					cachedHuds = hudsField?.GetValue(__instance) as IDictionary;
+					tamingCache = new ConditionalWeakTable<object, TamingData>();
+					wasEnabled = false;
+				}
+
+				bool enabled = ConfigManager.EffectiveShowTamingProgress && ShowUI;
+
+				if (!enabled)
 				{
 					if (wasEnabled)
 					{
@@ -86,95 +81,219 @@ namespace MarsarahUI.Patches.UI
 					return;
 				}
 
-				wasEnabled = true;
+				if (!wasEnabled)
+				{
+					wasEnabled = true;
+					log.Info("Taming progress UI enabled.");
+				}
 
-				if (hudsField == null) return;
+				if (cachedHuds == null || hudGuiField == null || getTamenessMethod == null) return;
 
-				IDictionary huds = hudsField.GetValue(__instance) as IDictionary;
-				if (huds == null) return;
-
-				foreach (DictionaryEntry entry in huds)
+				foreach (DictionaryEntry entry in cachedHuds)
 				{
 					object hudData = entry.Value;
-					if (hudData == null) continue;
+					Character character = entry.Key as Character;
 
-					Character character = hudCharacterField?.GetValue(hudData) as Character;
-					if (character == null || character.IsDead()) continue;
+					if (hudData == null || character == null) continue;
 
-					UpdateTamingText(character, hudData);
+					TamingData data = GetTamingData(hudData, character);
+
+					if (data == null || data.Tameable == null || data.Gui == null) continue;
+
+					UpdateTamingText(character, data);
 				}
 			}
 		}
 
-		private static void AddTamingText(object hudData, RectTransform healthTransform)
+		[HarmonyPatch(typeof(EnemyHud), "OnDestroy")]
+		private static class EnemyHud_OnDestroy_Patch
 		{
-			if (tamingCache.TryGetValue(hudData, out _)) return;
+			private static void Postfix(EnemyHud __instance)
+			{
+				if (!ReferenceEquals(lastEnemyHud, __instance)) return;
 
-			string UITMPFontName = "Valheim-AveriaSansLibre";
-			Vector2 UITextAreaSize = new Vector2(100f, 14f);
-			int UITextFontSize = 11;
+				tamingCache = new ConditionalWeakTable<object, TamingData>();
 
-			TextMeshProUGUI tamingText = CreateTMPTextObject("TamingText", healthTransform.gameObject, Color.white, UITMPFontName, UITextFontSize, TextAlignmentOptions.BottomRight, Vector2.zero, UITextAreaSize, log);
+				lastEnemyHud = null;
+				cachedHuds = null;
+				wasEnabled = false;
 
-			tamingText.gameObject.SetActive(false);
-			tamingText.text = "";
+				if (tamingFontMaterial != null)
+				{
+					UnityEngine.Object.Destroy(tamingFontMaterial);
+				}
 
-			RectTransform tamingRect = tamingText.rectTransform;
-			tamingRect.anchorMin = new Vector2(1f, 0f);
-			tamingRect.anchorMax = new Vector2(1f, 0f);
-			tamingRect.pivot = new Vector2(1f, 0f);
-			tamingRect.anchoredPosition = new Vector2(-3f, -14f);
+				tamingFontMaterial = null;
+				tamingFont = null;
 
-			tamingCache.Add(hudData, tamingText);
-			tamingTexts.Add(tamingText);
+				log.Info("Cleared taming progress cache.");
+			}
 		}
 
-		private static void UpdateTamingText(Character character, object hudData)
+		private static TamingData GetTamingData(object hudData, Character character)
 		{
-			if (!tamingCache.TryGetValue(hudData, out TextMeshProUGUI tamingText)) return;
-
-			if (!ShowUI)
+			if (tamingCache.TryGetValue(hudData, out TamingData cachedData))
 			{
-				tamingText.gameObject.SetActive(false);
+				return cachedData;
+			}
+
+			TamingData data = new TamingData();
+
+			if (character.TryGetComponent(out Tameable tameable))
+			{
+				data.Tameable = tameable;
+				data.Gui = hudGuiField.GetValue(hudData) as GameObject;
+			}
+
+			tamingCache.Add(hudData, data);
+
+			return data;
+		}
+
+		private static void UpdateTamingText(Character character, TamingData data)
+		{
+			if (character.IsDead() || data.Tameable.IsTamed())
+			{
+				HideTamingText(data);
 				return;
 			}
 
-			if (!character.TryGetComponent(out Tameable tameable) || tameable.IsTamed())
+			if (!data.Gui.activeInHierarchy) return;
+
+			int tamingProgress = (int)getTamenessMethod.Invoke(data.Tameable, null);
+
+			if (tamingProgress == 0)
 			{
-				tamingText.gameObject.SetActive(false);
+				HideTamingText(data);
 				return;
 			}
 
-			int tamingProgress = 0;
-
-			if (getTamenessMethod != null)
+			if (data.Text == null)
 			{
-				tamingProgress = (int)getTamenessMethod.Invoke(tameable, null);
+				RectTransform healthTransform = data.Gui.transform.Find("Health") as RectTransform;
+
+				if (healthTransform == null) return;
+
+				data.Text = CreateTamingText(healthTransform.gameObject);
+				data.LastProgress = -1;
 			}
 
-			tamingText.gameObject.SetActive(tamingProgress != 0);
+			if (data.LastProgress != tamingProgress)
+			{
+				data.Text.text = $"Taming: {tamingProgress}%";
+				data.LastProgress = tamingProgress;
+			}
 
-			if (tamingProgress == 0) return;
+			string status = data.Tameable.GetStatusString();
 
-			string status = tameable.GetStatusString();
-
-			tamingText.text = $"Taming: {tamingProgress}%";
-			tamingText.color = status switch
+			Color textColor = status switch
 			{
 				"$hud_tamehungry" => new Color(1f, 0.549f, 0f),
 				"$hud_tamefrightened" => Color.red,
 				_ => Color.cyan
 			};
+
+			if (data.Text.color != textColor)
+			{
+				data.Text.color = textColor;
+			}
+
+			if (!data.Text.gameObject.activeSelf)
+			{
+				data.Text.gameObject.SetActive(true);
+			}
+		}
+
+		private static TextMeshProUGUI CreateTamingText(GameObject parent)
+		{
+			EnsureTamingTextResources();
+
+			GameObject textObject = new GameObject("TamingText");
+			textObject.layer = 5;
+			textObject.SetActive(false);
+			textObject.transform.SetParent(parent.transform, false);
+
+			RectTransform rectTransform = textObject.AddComponent<RectTransform>();
+			rectTransform.sizeDelta = new Vector2(100f, 14f);
+			rectTransform.localScale = Vector3.one;
+			rectTransform.anchorMin = new Vector2(1f, 0f);
+			rectTransform.anchorMax = new Vector2(1f, 0f);
+			rectTransform.pivot = new Vector2(1f, 0f);
+			rectTransform.anchoredPosition = new Vector2(-3f, -14f);
+
+			TextMeshProUGUI text = textObject.AddComponent<TextMeshProUGUI>();
+			text.color = Color.white;
+			text.fontSize = 11;
+			text.alignment = TextAlignmentOptions.BottomRight;
+			text.text = "";
+			text.raycastTarget = false;
+
+			if (tamingFont != null)
+			{
+				text.font = tamingFont;
+			}
+
+			if (tamingFontMaterial != null)
+			{
+				text.fontSharedMaterial = tamingFontMaterial;
+			}
+
+			return text;
+		}
+
+		private static void EnsureTamingTextResources()
+		{
+			if (tamingFont == null)
+			{
+				tamingFont = VanillaAssetManager.GetTMPFont("Valheim-AveriaSansLibre");
+
+				if (tamingFont == null)
+				{
+					log.Warn("Could not find Valheim-AveriaSansLibre TMP font.");
+					return;
+				}
+			}
+
+			if (tamingFontMaterial == null)
+			{
+				Material sourceMaterial = tamingFont.material;
+
+				if (sourceMaterial == null)
+				{
+					log.Warn("Could not find material for Valheim-AveriaSansLibre TMP font.");
+					return;
+				}
+
+				tamingFontMaterial = new Material(sourceMaterial);
+
+				if (tamingFontMaterial.HasProperty(ShaderUtilities.ID_OutlineWidth) &&
+					tamingFontMaterial.HasProperty(ShaderUtilities.ID_OutlineColor))
+				{
+					tamingFontMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.125f);
+					tamingFontMaterial.SetColor(ShaderUtilities.ID_OutlineColor, Color.black);
+				}
+			}
+		}
+
+		private static void HideTamingText(TamingData data)
+		{
+			if (data.Text != null && data.Text.gameObject.activeSelf)
+			{
+				data.Text.gameObject.SetActive(false);
+			}
 		}
 
 		private static void HideAllTamingTexts()
 		{
-			foreach (TextMeshProUGUI tamingText in tamingTexts)
+			if (cachedHuds == null) return;
+
+			foreach (DictionaryEntry entry in cachedHuds)
 			{
-				if (tamingText != null && tamingText.gameObject.activeSelf)
-				{
-					tamingText.gameObject.SetActive(false);
-				}
+				object hudData = entry.Value;
+
+				if (hudData == null || !tamingCache.TryGetValue(hudData, out TamingData data)) continue;
+
+				HideTamingText(data);
 			}
 
 			log.Info("Taming progress UI hidden.");
