@@ -709,7 +709,7 @@ namespace MarsarahUI.Patches.UI
 				weightBarRect.sizeDelta = new Vector2(94f, 24f);
 
 				weightBarFill = fillArea.AddComponent<Image>();
-				weightBarFill.sprite = Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(sprite => sprite.name == "bar_monster_hp_5");
+				weightBarFill.sprite = VanillaAssetManager.GetSprite("bar_monster_hp_5");
 				weightBarFill.type = Image.Type.Filled;
 				weightBarFill.fillMethod = Image.FillMethod.Horizontal;
 				weightBarFill.fillOrigin = (int)Image.OriginHorizontal.Left;

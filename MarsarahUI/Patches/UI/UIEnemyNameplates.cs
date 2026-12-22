@@ -514,7 +514,7 @@ namespace MarsarahUI.Patches.UI
 		{
 			if (hpFont == null)
 			{
-				hpFont = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(font => font.name == "Valheim-AveriaSansLibre");
+				hpFont = VanillaAssetManager.GetTMPFont("Valheim-AveriaSansLibre");
 
 				if (hpFont == null)
 				{

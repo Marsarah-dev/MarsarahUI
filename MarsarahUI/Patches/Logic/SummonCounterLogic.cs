@@ -8,7 +8,7 @@ namespace MarsarahUI.Patches.Logic
 {
 	internal static class SummonCounterLogic
 	{
-		private static readonly LogManager log = new LogManager("Summon Counter Logic", LogManager.LogLevel.Info);
+		private static readonly LogManager log = new LogManager("Summon Counter Logic", LogManager.LogLevel.Warning);
 
 		private const float UpdateInterval = 0.2f;
 		private static float nextUpdateTime;

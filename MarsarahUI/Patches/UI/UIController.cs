@@ -1,6 +1,5 @@
 ﻿using HarmonyLib;
 using MarsarahUI.Managers;
-using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -20,7 +19,7 @@ namespace MarsarahUI.Patches.UI
 		{
 			private static void Prefix()
 			{
-				TMP_FontAsset notoEmoji = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(font => font.name == "NotoEmoji-Regular SDF");
+				TMP_FontAsset notoEmoji = VanillaAssetManager.GetTMPFont("NotoEmoji-Regular SDF");
 
 				if (notoEmoji != null)
 				{
@@ -31,6 +30,15 @@ namespace MarsarahUI.Patches.UI
 				{
 					log.Warn("NotoEmoji font not found.");
 				}
+			}
+		}
+
+		[HarmonyPatch(typeof(Hud), "OnDestroy")]
+		private static class HudDestroyPatch
+		{
+			private static void Postfix()
+			{
+				VanillaAssetManager.Clear();
 			}
 		}
 
@@ -60,7 +68,7 @@ namespace MarsarahUI.Patches.UI
 
 			Text text = textObject.AddComponent<Text>();
 			text.color = textColor;
-			text.font = Resources.FindObjectsOfTypeAll<Font>().FirstOrDefault(font => font.name == fontName);
+			text.font = VanillaAssetManager.GetFont(fontName);
 			text.fontSize = fontSize;
 			text.alignment = alignment;
 
@@ -86,7 +94,7 @@ namespace MarsarahUI.Patches.UI
 
 			TextMeshProUGUI tmpText = textObject.AddComponent<TextMeshProUGUI>();
 			tmpText.color = textColor;
-			tmpText.font = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(font => font.name == fontName);
+			tmpText.font = VanillaAssetManager.GetTMPFont(fontName);
 			tmpText.fontSize = fontSize;
 			tmpText.alignment = alignment;
 			tmpText.text = "";
@@ -251,7 +259,7 @@ namespace MarsarahUI.Patches.UI
 		{
 			GameObject background = CreateBackgroundObject(objectName, parent, 0);
 
-			Sprite sprite = Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(foundSprite => foundSprite.name == spriteName);
+			Sprite sprite = VanillaAssetManager.GetSprite(spriteName);
 
 			if (sprite == null)
 			{

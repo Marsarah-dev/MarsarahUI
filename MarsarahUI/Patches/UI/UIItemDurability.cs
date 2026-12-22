@@ -209,7 +209,7 @@ namespace MarsarahUI.Patches.UI
 		{
 			if (customSprite != null) return customSprite;
 
-			customSprite = Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(sprite => sprite.name == "bar_stagger");
+			customSprite = VanillaAssetManager.GetSprite("bar_stagger");
 
 			if (customSprite == null)
 			{

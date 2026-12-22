@@ -169,7 +169,7 @@ namespace MarsarahUI.Patches.UI
 			fillRect.offsetMin = new Vector2(3f, 3f);
 			fillRect.offsetMax = new Vector2(-3f, -3f);
 
-			Sprite sprite = Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(tempSprite => tempSprite.name == "bar_monster_hp_5");
+			Sprite sprite = VanillaAssetManager.GetSprite("bar_monster_hp_5");
 
 			heatBarFill.sprite = sprite;
 			heatBarFill.type = Image.Type.Filled;

@@ -143,7 +143,7 @@ namespace MarsarahUI.Patches.UI
 			healthFillTransform.pivot = new Vector2(0f, 0.5f);
 			healthFillTransform.anchoredPosition = Vector2.zero;
 
-			Sprite fillSprite = Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(sprite => sprite.name == "bar_monster_hp_5");
+			Sprite fillSprite = VanillaAssetManager.GetSprite("bar_monster_hp_5");
 
 			if (fillSprite != null)
 			{
