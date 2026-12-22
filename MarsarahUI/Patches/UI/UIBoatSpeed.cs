@@ -13,6 +13,8 @@ namespace MarsarahUI.Patches.UI
 		internal const float BoatAreaWidth = 80f;
 
 		private static float boatSpeed;
+		private static float lastFormattedBoatSpeed;
+		private static string cachedBoatSpeedText;
 
 		internal static GameObject UIBoatArea;
 		private static GameObject UIBoatSpeedArea;
@@ -63,7 +65,9 @@ namespace MarsarahUI.Patches.UI
 
 				if (!showSpeed && !showHealth)
 				{
-					if (UIBoatArea != null) UIBoatArea.SetActive(false);
+					if (UIBoatArea != null && UIBoatArea.activeSelf)
+						UIBoatArea.SetActive(false);
+
 					return;
 				}
 
@@ -73,12 +77,15 @@ namespace MarsarahUI.Patches.UI
 				Ship ship = Player.m_localPlayer != null ? Player.m_localPlayer.GetControlledShip() : null;
 				bool shouldBeVisible = ship != null && ShowUI;
 
-				if (UIBoatArea != null) UIBoatArea.SetActive(shouldBeVisible);
+				if (UIBoatArea != null && UIBoatArea.activeSelf != shouldBeVisible)
+					UIBoatArea.SetActive(shouldBeVisible);
+
 				if (!shouldBeVisible) return;
 
 				if (UIBoatSpeedArea != null)
 				{
-					UIBoatSpeedArea.SetActive(showSpeed);
+					if (UIBoatSpeedArea.activeSelf != showSpeed)
+						UIBoatSpeedArea.SetActive(showSpeed);
 
 					bool compactLayout = ConfigManager.EffectiveStatusEffectsUnderMinimap && !Game.m_noMap;
 					RectTransform speedTransform = UIBoatSpeedArea.transform as RectTransform;
@@ -86,34 +93,59 @@ namespace MarsarahUI.Patches.UI
 					if (speedTransform != null)
 					{
 						float yOffset = !compactLayout && !showHealth ? -27f : 0f;
-						speedTransform.anchoredPosition = new Vector2(0f, yOffset);
+						Vector2 position = new Vector2(0f, yOffset);
+
+						if (speedTransform.anchoredPosition != position)
+							speedTransform.anchoredPosition = position;
 					}
 				}
 
 				bool useText = ConfigManager.EffectiveInfoRailDisplayModeChoice == ConfigManager.InfoRailDisplayMode.Text;
 
-				if (UIBoatSpeedIcon != null)
+				if (UIBoatSpeedIcon != null && UIBoatSpeedIcon.gameObject.activeSelf != !useText)
 				{
 					UIBoatSpeedIcon.gameObject.SetActive(!useText);
 				}
 
 				if (UIBoatSpeedLabel != null)
 				{
-					UIBoatSpeedLabel.gameObject.SetActive(useText);
-					UIBoatSpeedLabel.color = UIStyleManager.Current.LabelTextColor;
+					if (UIBoatSpeedLabel.gameObject.activeSelf != useText)
+						UIBoatSpeedLabel.gameObject.SetActive(useText);
+
+					Color labelColor = UIStyleManager.Current.LabelTextColor;
+
+					if (UIBoatSpeedLabel.color != labelColor)
+						UIBoatSpeedLabel.color = labelColor;
 				}
 
-				if (showSpeed)
+				if (showSpeed && UIBoatText != null)
 				{
-					if (UIBoatText != null)
-					{
-						UIBoatText.color = UIStyleManager.Current.WeightFillColorMode == UIColorMode.WeightGradient ? GetColorFromSpeed(boatSpeed) : UIStyleManager.Current.ValueTextColor;
-						UIBoatText.text = boatSpeed > 0f ? boatSpeed.ToString("0.00") : $"R {Math.Abs(boatSpeed):0.00}";
-					}
+					Color speedColor = UIStyleManager.Current.WeightFillColorMode == UIColorMode.WeightGradient ? GetColorFromSpeed(boatSpeed) : UIStyleManager.Current.ValueTextColor;
+					string speedText = GetCachedBoatSpeedText(boatSpeed);
+
+					if (UIBoatText.color != speedColor)
+						UIBoatText.color = speedColor;
+
+					if (UIBoatText.text != speedText)
+						UIBoatText.text = speedText;
 				}
 
 				UIBoatHealth.UpdateUI(UIBoatArea, ship, showHealth, showSpeed);
 			}
+		}
+
+		private static string GetCachedBoatSpeedText(float speed)
+		{
+			if (cachedBoatSpeedText == null || lastFormattedBoatSpeed != speed)
+			{
+				lastFormattedBoatSpeed = speed;
+
+				cachedBoatSpeedText = speed > 0f
+					? speed.ToString("0.00")
+					: $"R {Math.Abs(speed):0.00}";
+			}
+
+			return cachedBoatSpeedText;
 		}
 
 		private static Color GetColorFromSpeed(float speed)
@@ -179,17 +211,22 @@ namespace MarsarahUI.Patches.UI
 		{
 			if (boatAreaTransform == null) return;
 
+			Vector2 position;
+
 			if (ConfigManager.EffectiveStatusEffectsUnderMinimap && !Game.m_noMap)
 			{
-				boatAreaTransform.anchoredPosition = new Vector2(-290f, -25f);
+				position = new Vector2(-290f, -25f);
 			}
 			else
 			{
 				float xOffset = Game.m_noMap ? -145f : -283f;
 				float yOffset = Game.m_noMap ? -225f : -195f;
 
-				boatAreaTransform.anchoredPosition = new Vector2(xOffset, yOffset);
+				position = new Vector2(xOffset, yOffset);
 			}
+
+			if (boatAreaTransform.anchoredPosition != position)
+				boatAreaTransform.anchoredPosition = position;
 		}
 
 		private static void ApplyBoatSpeedIconStyle()

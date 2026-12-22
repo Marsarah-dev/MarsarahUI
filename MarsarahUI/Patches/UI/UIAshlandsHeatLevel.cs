@@ -1,6 +1,5 @@
 ﻿using HarmonyLib;
 using MarsarahUI.Managers;
-using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,6 +15,8 @@ namespace MarsarahUI.Patches.UI
 		private static GameObject UIHeatBarArea;
 		private static Text heatBarText;
 		private static TextMeshProUGUI heatBarEmojiTMP;
+		private static float lastFormattedHeatPercent;
+		private static string cachedHeatText;
 
 		private static readonly AccessTools.FieldRef<Player, float> lavaHeatLevelRef = AccessTools.FieldRefAccess<Player, float>("m_lavaHeatLevel");
 		private static readonly AccessTools.FieldRef<Player, float> ashlandsOceanHeatLevelRef =	AccessTools.FieldRefAccess<Player, float>("m_ashlandsOceanHeatLevel");
@@ -67,7 +68,7 @@ namespace MarsarahUI.Patches.UI
 
 				bool inAshlandsWater = player.InWater() && WorldGenerator.GetAshlandsOceanGradient(player.transform.position) >= 0f;
 
-				float currentHeat = inAshlandsWater	? Mathf.Max(lavaHeatLevel, ashlandsOceanHeatLevel) : lavaHeatLevel;
+				float currentHeat = inAshlandsWater ? Mathf.Max(lavaHeatLevel, ashlandsOceanHeatLevel) : lavaHeatLevel;
 
 				bool shouldBeVisible = ShowUI && !IsUIHidden() && !IsLoadScreenActive(__instance);
 
@@ -78,10 +79,16 @@ namespace MarsarahUI.Patches.UI
 
 				if (!shouldBeVisible) return;
 
-				heatBarFill.fillAmount = Mathf.Clamp01(currentHeat / heatThreshold);
+				float targetFill = Mathf.Clamp01(currentHeat / heatThreshold);
+
+				if (heatBarFill.fillAmount != targetFill)
+					heatBarFill.fillAmount = targetFill;
 
 				float heatPercent = heatBarFill.fillAmount;
-				heatBarText.text = $"{heatPercent * 100f:0}%";
+				string heatText = GetCachedHeatText(heatPercent);
+
+				if (heatBarText.text != heatText)
+					heatBarText.text = heatText;
 
 				Color startColor = Color.yellow;
 				Color midColor = new Color(1f, 0.549019f, 0f);
@@ -100,15 +107,27 @@ namespace MarsarahUI.Patches.UI
 					barColor.a = 0.8f;
 				}
 
-				heatBarFill.color = barColor;
+				if (!heatBarFill.color.Equals(barColor))
+					heatBarFill.color = barColor;
 
 				bool hasHeat = heatBarFill.fillAmount > 0f;
 
-				heatBarFill.enabled = hasHeat;
-				heatBarBackground.enabled = hasHeat;
-				heatBarText.enabled = hasHeat;
-				heatBarEmojiTMP.enabled = hasHeat;
-				heatBarEmojiTMP.text = hasHeat ? "🔥" : "";
+				if (heatBarFill.enabled != hasHeat)
+					heatBarFill.enabled = hasHeat;
+
+				if (heatBarBackground.enabled != hasHeat)
+					heatBarBackground.enabled = hasHeat;
+
+				if (heatBarText.enabled != hasHeat)
+					heatBarText.enabled = hasHeat;
+
+				if (heatBarEmojiTMP.enabled != hasHeat)
+					heatBarEmojiTMP.enabled = hasHeat;
+
+				string emojiText = hasHeat ? "🔥" : "";
+
+				if (heatBarEmojiTMP.text != emojiText)
+					heatBarEmojiTMP.text = emojiText;
 			}
 
 			private static bool IsLoadScreenActive(Hud hud)
@@ -120,6 +139,17 @@ namespace MarsarahUI.Patches.UI
 			{
 				return Hud.IsUserHidden();
 			}
+		}
+
+		private static string GetCachedHeatText(float heatPercent)
+		{
+			if (cachedHeatText == null || lastFormattedHeatPercent != heatPercent)
+			{
+				lastFormattedHeatPercent = heatPercent;
+				cachedHeatText = $"{heatPercent * 100f:0}%";
+			}
+
+			return cachedHeatText;
 		}
 
 		private static void CreateUI(Hud hud)
