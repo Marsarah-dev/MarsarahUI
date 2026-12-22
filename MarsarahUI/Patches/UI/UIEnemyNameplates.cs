@@ -1,9 +1,7 @@
 ﻿using HarmonyLib;
 using MarsarahUI.Managers;
 using System;
-using System.Linq;
 using System.Collections;
-using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using TMPro;
@@ -14,18 +12,16 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UIEnemyNameplates : UIController
 	{
-		private static readonly LogManager log = new LogManager("UI Enemy Nameplates", LogManager.LogLevel.Warning);
+		private static readonly LogManager log = new LogManager("UI Enemy Nameplates", LogManager.LogLevel.Info);
 
 		private const float BarHeight = 14f;
 		private const float BarHeightBoss = 18f;
+		private const float DisplayDistanceMultiplier = 2f;
 
+		private static EnemyHud lastEnemyHud;
+		private static IDictionary cachedHuds;
 		private static float defaultDistance = -1f;
-		private static float defaultBarHeight = -1f;
-		private static float defaultBarHeightBoss = -1f;
-
-		private static bool wasEnabled;
-
-		private static readonly Dictionary<object, float> lastBarHeight = new Dictionary<object, float>();
+		private static EnemyNameplateMode lastMode = EnemyNameplateMode.Off;
 
 		private static readonly FieldInfo m_hudsField;
 		private static readonly Type hudDataType;
@@ -41,13 +37,39 @@ namespace MarsarahUI.Patches.UI
 		private static TMP_FontAsset hpFont;
 		private static Material hpFontMaterial;
 
-		private class HpTexts
+		private class NameplateData
 		{
+			public Character Character;
+			public GameObject Gui;
+			public RectTransform Health;
+
+			public GuiBar FastBar;
+			public GuiBar SlowBar;
+			public GuiBar FriendlyBar;
+
+			public TextMeshProUGUI Name;
+			public RectTransform Alerted;
+			public RectTransform Aware;
+
+			public float OriginalHealthHeight;
+			public float OriginalFastHeight;
+			public float OriginalSlowHeight;
+			public float OriginalFriendlyHeight;
+			public Color OriginalNameColor;
+
 			public TextMeshProUGUI HP;
 			public TextMeshProUGUI HPPercent;
+
+			public bool Modified;
+			public bool HasTextMode;
+			public EnemyNameplateMode LastTextMode;
+
+			public int LastHealth = int.MinValue;
+			public int LastMaxHealth = int.MinValue;
+			public int LastPercent = int.MinValue;
 		}
 
-		private static readonly ConditionalWeakTable<object, HpTexts> hpTextCache = new ConditionalWeakTable<object, HpTexts>();
+		private static ConditionalWeakTable<object, NameplateData> nameplateCache = new ConditionalWeakTable<object, NameplateData>();
 
 		static UIEnemyNameplates()
 		{
@@ -82,253 +104,260 @@ namespace MarsarahUI.Patches.UI
 			}
 		}
 
-		[HarmonyPatch(typeof(EnemyHud), "Awake")]
-		private static class EnemyHud_Awake_Patch
+		[HarmonyPatch(typeof(EnemyHud), "LateUpdate")]
+		private static class EnemyHud_LateUpdate_Patch
 		{
-			private static void Postfix(EnemyHud __instance)
+			private static void Prefix(EnemyHud __instance, out EnemyNameplateMode __state)
 			{
-				if (__instance == null) return;
-				if (ConfigManager.EffectiveEnemyNameplateChoice == EnemyNameplateMode.Off) return;
+				__state = ConfigManager.EffectiveEnemyNameplateChoice;
 
-				if (defaultDistance < 0f)
+				if (lastEnemyHud != __instance)
+				{
+					lastEnemyHud = __instance;
+					cachedHuds = m_hudsField?.GetValue(__instance) as IDictionary;
+
+					nameplateCache = new ConditionalWeakTable<object, NameplateData>();
+
+					defaultDistance = -1f;
+					lastMode = EnemyNameplateMode.Off;
+				}
+
+				if (lastMode == __state) return;
+
+				bool wasEnabled = lastMode != EnemyNameplateMode.Off;
+				bool enabled = __state != EnemyNameplateMode.Off;
+
+				if (!wasEnabled && enabled)
 				{
 					defaultDistance = __instance.m_maxShowDistance;
+					__instance.m_maxShowDistance = defaultDistance * DisplayDistanceMultiplier;
+				}
+				else if (wasEnabled && !enabled)
+				{
+					RestoreVanillaState(__instance);
 				}
 
-				UpdateDisplayDistance(__instance);
-			}
-		}
+				lastMode = __state;
 
-		[HarmonyPatch(typeof(EnemyHud), "ShowHud")]
-		private static class EnemyHud_ShowHud_CustomBar_Patch
-		{
-			private static void Prefix(EnemyHud __instance, Character c, out bool __state)
-			{
-				__state = true;
-
-				if (ConfigManager.EffectiveEnemyNameplateChoice == EnemyNameplateMode.Off) return;
-				if (__instance == null || c == null || m_hudsField == null) return;
-
-				IDictionary huds = m_hudsField.GetValue(__instance) as IDictionary;
-
-				__state = huds != null && huds.Contains(c);
+				log.Info($"Enemy nameplate mode updated: {__state}.");
 			}
 
-			private static void Postfix(EnemyHud __instance, Character c, bool __state)
+			private static void Postfix(EnemyNameplateMode __state)
 			{
-				if (ConfigManager.EffectiveEnemyNameplateChoice == EnemyNameplateMode.Off) return;
-				if (__state) return;
-				if (__instance == null || c == null || m_hudsField == null) return;
+				if (__state == EnemyNameplateMode.Off || cachedHuds == null) return;
 
-				IDictionary huds = m_hudsField.GetValue(__instance) as IDictionary;
-				if (huds == null || !huds.Contains(c)) return;
-
-				object hudData = huds[c];
-				if (hudData == null) return;
-
-				GameObject guiObject = hud_m_gui_Field?.GetValue(hudData) as GameObject;
-				if (guiObject == null) return;
-
-				RectTransform healthTransform = guiObject.transform.Find("Health") as RectTransform;
-				if (healthTransform == null) return;
-
-				GuiBar fastBar = hud_m_healthFast_Field?.GetValue(hudData) as GuiBar;
-				GuiBar slowBar = hud_m_healthSlow_Field?.GetValue(hudData) as GuiBar;
-				GuiBar fastFriendlyBar = hud_m_healthFastFriendly_Field?.GetValue(hudData) as GuiBar;
-
-				ApplyBarSettings(c, healthTransform, fastBar, slowBar, fastFriendlyBar, true);
-
-				EnemyNameplateMode mode = ConfigManager.EffectiveEnemyNameplateChoice;
-
-				if (mode != EnemyNameplateMode.BarsOnly)
-				{
-					AddHpText(hudData, healthTransform);
-				}
-			}
-		}
-
-		[HarmonyPatch(typeof(EnemyHud), "UpdateHuds")]
-		private static class EnemyHud_UpdateHuds_CustomBar_Patch
-		{
-			private static void Postfix(EnemyHud __instance)
-			{
-				bool enabled = ConfigManager.EffectiveEnemyNameplateChoice != EnemyNameplateMode.Off;
-
-				if (!enabled)
-				{
-					if (wasEnabled)
-					{
-						RestoreVanillaState(__instance);
-						wasEnabled = false;
-					}
-
-					return;
-				}
-
-				wasEnabled = true;
-
-				if (m_hudsField == null) return;
-
-				if (defaultDistance < 0f)
-				{
-					defaultDistance = __instance.m_maxShowDistance;
-				}
-
-				UpdateDisplayDistance(__instance);
-
-				IDictionary huds = m_hudsField.GetValue(__instance) as IDictionary;
-				if (huds == null) return;
-
-				foreach (DictionaryEntry entry in huds)
+				foreach (DictionaryEntry entry in cachedHuds)
 				{
 					object hudData = entry.Value;
 					if (hudData == null) continue;
 
-					Character character = hud_m_character_Field?.GetValue(hudData) as Character;
-					if (character == null || character.IsDead()) continue;
+					NameplateData data = GetNameplateData(hudData);
 
-					GameObject guiObject = hud_m_gui_Field?.GetValue(hudData) as GameObject;
-					RectTransform healthTransform = guiObject?.transform.Find("Health") as RectTransform;
+					if (data == null || data.Character == null || data.Gui == null) continue;
+					if (!data.Gui.activeInHierarchy || data.Character.IsDead()) continue;
 
-					GuiBar fastBar = hud_m_healthFast_Field?.GetValue(hudData) as GuiBar;
-					GuiBar slowBar = hud_m_healthSlow_Field?.GetValue(hudData) as GuiBar;
-					GuiBar fastFriendlyBar = hud_m_healthFastFriendly_Field?.GetValue(hudData) as GuiBar;
-
-					if (healthTransform != null)
-					{
-						ApplyBarSettings(character, healthTransform, fastBar, slowBar, fastFriendlyBar, enabled);
-					}
-
-					UpdateHpText(character, hudData, enabled);
-					UpdateAlertAndName(character, hudData, enabled);
-					UpdatePlayerBarColor(character, hudData, enabled);
+					ApplyBarSettings(data);
+					UpdateHpText(data, __state);
+					UpdateAlertAndName(data);
 				}
 			}
 		}
 
-		private static void UpdateDisplayDistance(EnemyHud enemyHud)
+		[HarmonyPatch(typeof(EnemyHud), "OnDestroy")]
+		private static class EnemyHud_OnDestroy_Patch
 		{
-			if (enemyHud == null || defaultDistance < 0f) return;
+			private static void Postfix(EnemyHud __instance)
+			{
+				if (!ReferenceEquals(lastEnemyHud, __instance)) return;
 
-			bool enabled = ConfigManager.EffectiveEnemyNameplateChoice != EnemyNameplateMode.Off;
-			enemyHud.m_maxShowDistance = enabled ? defaultDistance * 2f : defaultDistance;
+				nameplateCache = new ConditionalWeakTable<object, NameplateData>();
+
+				lastEnemyHud = null;
+				cachedHuds = null;
+				defaultDistance = -1f;
+				lastMode = EnemyNameplateMode.Off;
+
+				if (hpFontMaterial != null)
+				{
+					UnityEngine.Object.Destroy(hpFontMaterial);
+				}
+
+				hpFontMaterial = null;
+				hpFont = null;
+
+				log.Info("Cleared enemy nameplate cache.");
+			}
 		}
 
-		private static void ApplyBarSettings(Character character, RectTransform health, GuiBar fastBar, GuiBar slowBar, GuiBar fastFriendlyBar, bool enabled)
+		private static NameplateData GetNameplateData(object hudData)
 		{
-			if (character == null || health == null) return;
+			if (nameplateCache.TryGetValue(hudData, out NameplateData cachedData))
+			{
+				return cachedData;
+			}
+
+			GameObject guiObject = hud_m_gui_Field?.GetValue(hudData) as GameObject;
+			Character character = hud_m_character_Field?.GetValue(hudData) as Character;
+
+			if (guiObject == null || character == null) return null;
+
+			NameplateData data = new NameplateData
+			{
+				Character = character,
+				Gui = guiObject,
+				Health = guiObject.transform.Find("Health") as RectTransform,
+
+				FastBar = hud_m_healthFast_Field?.GetValue(hudData) as GuiBar,
+				SlowBar = hud_m_healthSlow_Field?.GetValue(hudData) as GuiBar,
+				FriendlyBar = hud_m_healthFastFriendly_Field?.GetValue(hudData) as GuiBar,
+
+				Name = hud_m_name_Field?.GetValue(hudData) as TextMeshProUGUI,
+				Alerted = hud_m_alerted_Field?.GetValue(hudData) as RectTransform,
+				Aware = hud_m_aware_Field?.GetValue(hudData) as RectTransform
+			};
+
+			data.OriginalHealthHeight = GetHeight(data.Health);
+			data.OriginalFastHeight = GetHeight(data.FastBar?.m_bar);
+			data.OriginalSlowHeight = GetHeight(data.SlowBar?.m_bar);
+			data.OriginalFriendlyHeight = GetHeight(data.FriendlyBar?.m_bar);
+
+			data.OriginalNameColor = data.Name != null ? data.Name.color : Color.white;
+
+			nameplateCache.Add(hudData, data);
+
+			return data;
+		}
+
+		private static float GetHeight(RectTransform rect)
+		{
+			return rect != null ? rect.sizeDelta.y : -1f;
+		}
+
+		private static void SetHeight(RectTransform rect, float height)
+		{
+			if (rect == null || height < 0f) return;
+			if (rect.sizeDelta.y == height) return;
+
+			rect.sizeDelta = new Vector2(rect.sizeDelta.x, height);
+		}
+
+		private static void ApplyBarSettings(NameplateData data)
+		{
+			Character character = data.Character;
 
 			bool isBoss = character.IsBoss();
 
-			if (!isBoss && defaultBarHeight < 0f)
+			if (!data.Modified)
 			{
-				defaultBarHeight = health.sizeDelta.y;
+				float targetHeight = isBoss ? BarHeightBoss : BarHeight;
+
+				SetHeight(data.Health, targetHeight);
+				SetHeight(data.FastBar?.m_bar, targetHeight);
+				SetHeight(data.SlowBar?.m_bar, targetHeight);
+				SetHeight(data.FriendlyBar?.m_bar, targetHeight);
+
+				data.Modified = true;
 			}
 
-			if (isBoss && defaultBarHeightBoss < 0f)
+			if (isBoss)
 			{
-				defaultBarHeightBoss = health.sizeDelta.y;
-			}
-
-			float targetHeight = enabled ? isBoss ? BarHeightBoss : BarHeight : isBoss ? defaultBarHeightBoss : defaultBarHeight;
-
-			if (targetHeight >= 0f &&
-				(!lastBarHeight.TryGetValue(health, out float lastHeight) || lastHeight != targetHeight))
-			{
-				health.sizeDelta = new Vector2(health.sizeDelta.x, targetHeight);
-
-				if (fastBar?.m_bar != null)
-				{
-					fastBar.m_bar.sizeDelta = new Vector2(fastBar.m_bar.sizeDelta.x, targetHeight);
-				}
-
-				if (slowBar?.m_bar != null)
-				{
-					slowBar.m_bar.sizeDelta = new Vector2(slowBar.m_bar.sizeDelta.x, targetHeight);
-				}
-
-				if (fastFriendlyBar?.m_bar != null)
-				{
-					fastFriendlyBar.m_bar.sizeDelta = new Vector2(fastFriendlyBar.m_bar.sizeDelta.x, targetHeight);
-				}
-
-				lastBarHeight[health] = targetHeight;
-			}
-
-			if (!enabled) return;
-
-			Color bossColor = Color.magenta;
-			Color neutralColor = Color.yellow;
-			Color playerColor = Color.green;
-			Color enemyColor = Color.red;
-
-			if (character.IsBoss())
-			{
-				fastBar?.SetColor(bossColor);
+				data.FastBar?.SetColor(Color.magenta);
 			}
 			else if (character.IsTamed())
 			{
-				fastBar?.SetColor(neutralColor);
-				fastFriendlyBar?.SetColor(neutralColor);
+				data.FastBar?.SetColor(Color.yellow);
+				data.FriendlyBar?.SetColor(Color.yellow);
 			}
 			else if (character.IsPlayer())
 			{
-				Color color = character.IsPVPEnabled() ? bossColor : playerColor;
+				Color color = character.IsPVPEnabled() ? Color.magenta : Color.green;
 
-				fastBar?.SetColor(color);
-				fastFriendlyBar?.SetColor(color);
+				data.FastBar?.SetColor(color);
+				data.FriendlyBar?.SetColor(color);
 			}
 			else
 			{
-				fastBar?.SetColor(enemyColor);
-				fastFriendlyBar?.SetColor(neutralColor);
+				data.FastBar?.SetColor(Color.red);
+				data.FriendlyBar?.SetColor(Color.yellow);
 			}
 		}
 
-		private static void AddHpText(object hudData, RectTransform healthTransform)
+		private static void UpdateHpText(NameplateData data, EnemyNameplateMode mode)
 		{
-			if (hpTextCache.TryGetValue(hudData, out _)) return;
+			bool showHealth = mode == EnemyNameplateMode.BarsWithHealth || mode == EnemyNameplateMode.BarsWithBoth;
+			bool showPercent = mode == EnemyNameplateMode.BarsWithPercent || mode == EnemyNameplateMode.BarsWithBoth;
+			bool showBoth = mode == EnemyNameplateMode.BarsWithBoth;
 
-			TextMeshProUGUI hpText = CreateHpTextObject("HpText", healthTransform.gameObject);
-			TextMeshProUGUI hpPercentText = CreateHpTextObject("HpPercentText", healthTransform.gameObject);
-
-			hpText.gameObject.SetActive(false);
-			hpPercentText.gameObject.SetActive(false);
-
-			hpTextCache.Add(hudData, new HpTexts
+			if (showHealth || showPercent)
 			{
-				HP = hpText,
-				HPPercent = hpPercentText
-			});
-		}
+				if (data.Health == null) return;
 
-		private static void UpdateHpText(Character character, object hudData, bool enabled)
-		{
-			if (!hpTextCache.TryGetValue(hudData, out HpTexts hpTexts)) return;
+				if (data.HP == null)
+				{
+					data.HP = CreateHpTextObject("HpText", data.Health.gameObject);
+					data.HasTextMode = false;
+				}
 
-			EnemyNameplateMode mode = ConfigManager.EffectiveEnemyNameplateChoice;
+				if (data.HPPercent == null)
+				{
+					data.HPPercent = CreateHpTextObject("HpPercentText", data.Health.gameObject);
+					data.HasTextMode = false;
+				}
+			}
 
-			bool showHealth = enabled &&
-				(mode == EnemyNameplateMode.BarsWithHealth || mode == EnemyNameplateMode.BarsWithBoth);
+			if (data.HP == null || data.HPPercent == null) return;
 
-			bool showPercent = enabled &&
-				(mode == EnemyNameplateMode.BarsWithPercent || mode == EnemyNameplateMode.BarsWithBoth);
+			if (!data.HasTextMode || data.LastTextMode != mode)
+			{
+				data.HP.gameObject.SetActive(showHealth);
+				data.HPPercent.gameObject.SetActive(showPercent);
 
-			bool showBoth = enabled && mode == EnemyNameplateMode.BarsWithBoth;
+				if (showHealth || showPercent)
+				{
+					UpdateHpTextLayout(data, showBoth);
+				}
 
-			hpTexts.HP.gameObject.SetActive(showHealth);
-			hpTexts.HPPercent.gameObject.SetActive(showPercent);
+				data.LastHealth = int.MinValue;
+				data.LastMaxHealth = int.MinValue;
+				data.LastPercent = int.MinValue;
+
+				data.LastTextMode = mode;
+				data.HasTextMode = true;
+			}
 
 			if (!showHealth && !showPercent) return;
 
-			UpdateHpTextLayout(hpTexts, showBoth);
+			Character character = data.Character;
 
 			float currentHealth = character.GetHealth();
 			float maxHealth = character.GetMaxHealth();
-			float healthFraction = Mathf.Clamp01(currentHealth / Math.Max(1f, maxHealth));
 
-			hpTexts.HP.text = $"{Mathf.CeilToInt(currentHealth)} / {Mathf.CeilToInt(maxHealth)}";
-			hpTexts.HPPercent.text = $"{Mathf.RoundToInt(healthFraction * 100f)}%";
+			if (showHealth)
+			{
+				int health = Mathf.CeilToInt(currentHealth);
+				int maximumHealth = Mathf.CeilToInt(maxHealth);
+
+				if (data.LastHealth != health || data.LastMaxHealth != maximumHealth)
+				{
+					data.HP.text = $"{health} / {maximumHealth}";
+
+					data.LastHealth = health;
+					data.LastMaxHealth = maximumHealth;
+				}
+			}
+
+			if (showPercent)
+			{
+				float healthFraction = Mathf.Clamp01(currentHealth / Math.Max(1f, maxHealth));
+				int percent = Mathf.RoundToInt(healthFraction * 100f);
+
+				if (data.LastPercent != percent)
+				{
+					data.HPPercent.text = $"{percent}%";
+
+					data.LastPercent = percent;
+				}
+			}
 
 			Color textColor = Color.white;
 
@@ -347,11 +376,18 @@ namespace MarsarahUI.Patches.UI
 				}
 			}
 
-			hpTexts.HP.color = textColor;
-			hpTexts.HPPercent.color = textColor;
+			if (showHealth && data.HP.color != textColor)
+			{
+				data.HP.color = textColor;
+			}
+
+			if (showPercent && data.HPPercent.color != textColor)
+			{
+				data.HPPercent.color = textColor;
+			}
 		}
 
-		private static void UpdateHpTextLayout(HpTexts hpTexts, bool showBoth)
+		private static void UpdateHpTextLayout(NameplateData hpTexts, bool showBoth)
 		{
 			RectTransform hpRect = hpTexts.HP.rectTransform;
 
@@ -388,94 +424,74 @@ namespace MarsarahUI.Patches.UI
 			}
 		}
 
-		private static void UpdateAlertAndName(Character character, object hudData, bool enabled)
+		private static void UpdateAlertAndName(NameplateData data)
 		{
-			RectTransform alerted = hud_m_alerted_Field?.GetValue(hudData) as RectTransform;
-			RectTransform aware = hud_m_aware_Field?.GetValue(hudData) as RectTransform;
-
-			if (enabled)
+			if (data.Alerted != null && data.Alerted.gameObject.activeSelf)
 			{
-				alerted?.gameObject.SetActive(false);
-				aware?.gameObject.SetActive(false);
+				data.Alerted.gameObject.SetActive(false);
 			}
 
-			TextMeshProUGUI nameText = hud_m_name_Field?.GetValue(hudData) as TextMeshProUGUI;
-			if (nameText == null) return;
-
-			if (!enabled)
+			if (data.Aware != null && data.Aware.gameObject.activeSelf)
 			{
-				nameText.color = Color.white;
-				return;
+				data.Aware.gameObject.SetActive(false);
 			}
 
-			BaseAI ai = character.GetBaseAI();
+			if (data.Name == null) return;
+
+			BaseAI ai = data.Character.GetBaseAI();
+
 			bool isAlerted = ai?.IsAlerted() ?? false;
 			bool hasTarget = ai?.HaveTarget() ?? false;
 
-			if (isAlerted)
+			Color nameColor = isAlerted ? Color.red : hasTarget ? Color.yellow : Color.white;
+
+			if (data.Name.color != nameColor)
 			{
-				nameText.color = Color.red;
+				data.Name.color = nameColor;
 			}
-			else if (hasTarget)
-			{
-				nameText.color = Color.yellow;
-			}
-			else
-			{
-				nameText.color = Color.white;
-			}
-		}
-
-		private static void UpdatePlayerBarColor(Character character, object hudData, bool enabled)
-		{
-			if (!enabled || !character.IsPlayer()) return;
-
-			GuiBar fastBar = hud_m_healthFast_Field?.GetValue(hudData) as GuiBar;
-			GuiBar fastFriendlyBar = hud_m_healthFastFriendly_Field?.GetValue(hudData) as GuiBar;
-
-			Color color = character.IsPVPEnabled() ? Color.magenta : Color.green;
-
-			fastBar?.SetColor(color);
-			fastFriendlyBar?.SetColor(color);
 		}
 
 		private static void RestoreVanillaState(EnemyHud enemyHud)
 		{
-			if (enemyHud == null) return;
-
 			if (defaultDistance >= 0f)
 			{
 				enemyHud.m_maxShowDistance = defaultDistance;
 			}
 
-			if (m_hudsField == null) return;
+			if (cachedHuds == null) return;
 
-			IDictionary huds = m_hudsField.GetValue(enemyHud) as IDictionary;
-			if (huds == null) return;
-
-			foreach (DictionaryEntry entry in huds)
+			foreach (DictionaryEntry entry in cachedHuds)
 			{
 				object hudData = entry.Value;
-				if (hudData == null) continue;
 
-				Character character = hud_m_character_Field?.GetValue(hudData) as Character;
-				GameObject guiObject = hud_m_gui_Field?.GetValue(hudData) as GameObject;
-				RectTransform healthTransform = guiObject?.transform.Find("Health") as RectTransform;
+				if (hudData == null || !nameplateCache.TryGetValue(hudData, out NameplateData data)) continue;
+				if (data.Gui == null || !data.Modified) continue;
 
-				GuiBar fastBar = hud_m_healthFast_Field?.GetValue(hudData) as GuiBar;
-				GuiBar slowBar = hud_m_healthSlow_Field?.GetValue(hudData) as GuiBar;
-				GuiBar fastFriendlyBar = hud_m_healthFastFriendly_Field?.GetValue(hudData) as GuiBar;
+				SetHeight(data.Health, data.OriginalHealthHeight);
+				SetHeight(data.FastBar?.m_bar, data.OriginalFastHeight);
+				SetHeight(data.SlowBar?.m_bar, data.OriginalSlowHeight);
+				SetHeight(data.FriendlyBar?.m_bar, data.OriginalFriendlyHeight);
 
-				if (character != null && healthTransform != null)
+				data.FastBar?.ResetColor();
+				data.FriendlyBar?.ResetColor();
+
+				if (data.Name != null)
 				{
-					ApplyBarSettings(character, healthTransform, fastBar, slowBar, fastFriendlyBar, false);
+					data.Name.color = data.OriginalNameColor;
 				}
 
-				if (hpTextCache.TryGetValue(hudData, out HpTexts hpTexts))
+				if (data.HP != null)
 				{
-					hpTexts.HP.gameObject.SetActive(false);
-					hpTexts.HPPercent.gameObject.SetActive(false);
+					data.HP.gameObject.SetActive(false);
 				}
+
+				if (data.HPPercent != null)
+				{
+					data.HPPercent.gameObject.SetActive(false);
+				}
+
+				data.Modified = false;
+				data.HasTextMode = false;
 			}
 
 			log.Info("Restored vanilla enemy nameplate state.");
