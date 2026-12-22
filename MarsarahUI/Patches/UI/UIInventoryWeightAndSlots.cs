@@ -15,17 +15,17 @@ namespace MarsarahUI.Patches.UI
 		[HarmonyPatch(typeof(Player), "Update")]
 		private static class InventoryWeightAndSlotsPlayerPatch
 		{
-			private static void Prefix(ref Player ___m_localPlayer)
+			private static void Prefix(Player __instance)
 			{
+				if (__instance == null || __instance != Player.m_localPlayer) return;
 				if (ZNet.instance != null && ZNet.instance.IsDedicated()) return;
-				if (___m_localPlayer == null) return;
 				if (!UIController.ShowUI) return;
 
 				ConfigManager.InventoryDisplayMode mode = ConfigManager.EffectiveInventoryDisplayChoice;
 
 				if (mode == ConfigManager.InventoryDisplayMode.Off) return;
 
-				Inventory inventory = ___m_localPlayer.GetInventory();
+				Inventory inventory = __instance.GetInventory();
 				if (inventory == null) return;
 
 				bool showWeight =
@@ -39,7 +39,7 @@ namespace MarsarahUI.Patches.UI
 				if (showWeight)
 				{
 					CurrentWeight = inventory.GetTotalWeight();
-					MaxWeight = ___m_localPlayer.GetMaxCarryWeight();
+					MaxWeight = __instance.GetMaxCarryWeight();
 				}
 
 				if (showSlots)

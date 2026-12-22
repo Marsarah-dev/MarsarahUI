@@ -65,6 +65,15 @@ namespace MarsarahUI.Patches.UI
 		private static Text slotsText;
 		private static Image slotsIcon;
 
+		private static float lastFormattedWeight;
+		private static float lastFormattedMaxWeight;
+		private static string cachedWeightText;
+
+		private static float lastFormattedFreeSlots;
+		private static bool lastSlotsTextMode;
+		private static Color lastSlotsValueColor;
+		private static string cachedSlotsText;
+
 		// Enemy Detector
 		private static Text lesserEnemyText;
 		private static Image lesserEnemyIcon;
@@ -791,8 +800,11 @@ namespace MarsarahUI.Patches.UI
 
 			if (showWeight)
 			{
-				float weightPercent = UIInventoryWeightAndSlots.MaxWeight > 0f
-					? Mathf.Clamp01(UIInventoryWeightAndSlots.CurrentWeight / UIInventoryWeightAndSlots.MaxWeight)
+				float currentWeight = UIInventoryWeightAndSlots.CurrentWeight;
+				float maxWeight = UIInventoryWeightAndSlots.MaxWeight;
+
+				float weightPercent = maxWeight > 0f
+					? Mathf.Clamp01(currentWeight / maxWeight)
 					: 0f;
 
 				if (weightBarFill != null)
@@ -803,9 +815,7 @@ namespace MarsarahUI.Patches.UI
 
 				if (weightText != null)
 				{
-					string value = $"{UIInventoryWeightAndSlots.CurrentWeight:0.0}/{UIInventoryWeightAndSlots.MaxWeight:0}";
-
-					SetTextIfChanged(weightText, value);
+					SetTextIfChanged(weightText, GetCachedWeightText(currentWeight, maxWeight));
 					SetColorIfChanged(weightText, UIStyleManager.Current.ValueTextColor);
 				}
 			}
@@ -816,15 +826,43 @@ namespace MarsarahUI.Patches.UI
 				{
 					bool useText = ConfigManager.EffectiveInfoRailDisplayModeChoice == ConfigManager.InfoRailDisplayMode.Text;
 					Color valueColor = UIStyleManager.GetSlotsTextColor(UIInventoryWeightAndSlots.SlotsUsedPercent);
-					string value = UIInventoryWeightAndSlots.FreeSlots.ToString();
 
-					string displayText = useText ? CreateLabeledValue("Slots", value, valueColor) : value;
+					string displayText = GetCachedSlotsText(UIInventoryWeightAndSlots.FreeSlots, useText, valueColor);
 					Color displayColor = useText ? UIStyleManager.Current.LabelTextColor : valueColor;
 
 					SetTextIfChanged(slotsText, displayText);
 					SetColorIfChanged(slotsText, displayColor);
 				}
 			}
+		}
+
+		private static string GetCachedWeightText(float currentWeight, float maxWeight)
+		{
+			if (cachedWeightText == null || lastFormattedWeight != currentWeight || lastFormattedMaxWeight != maxWeight)
+			{
+				lastFormattedWeight = currentWeight;
+				lastFormattedMaxWeight = maxWeight;
+
+				cachedWeightText = $"{currentWeight:0.0}/{maxWeight:0}";
+			}
+
+			return cachedWeightText;
+		}
+
+		private static string GetCachedSlotsText(float freeSlots, bool useText, Color valueColor)
+		{
+			if (cachedSlotsText == null || lastFormattedFreeSlots != freeSlots || lastSlotsTextMode != useText || (useText && !lastSlotsValueColor.Equals(valueColor)))
+			{
+				lastFormattedFreeSlots = freeSlots;
+				lastSlotsTextMode = useText;
+				lastSlotsValueColor = valueColor;
+
+				string value = freeSlots.ToString();
+
+				cachedSlotsText = useText ? CreateLabeledValue("Slots", value, valueColor) : value;
+			}
+
+			return cachedSlotsText;
 		}
 
 		private static void UpdateEnemyElements()
