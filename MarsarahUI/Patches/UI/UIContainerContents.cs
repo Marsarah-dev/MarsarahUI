@@ -10,12 +10,7 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UIContainerContents : UIController
 	{
-		private static readonly LogManager log = new LogManager("UI Container Contents", LogManager.LogLevel.Warning);
-
-		private static GameObject containerContentsArea;
-		private static readonly List<Image> itemIcons = new List<Image>();
-		private static readonly List<Text> itemCounts = new List<Text>();
-		private static Text othersText;
+		private static readonly LogManager log = new LogManager("UI Container Contents", LogManager.LogLevel.Info);
 
 		private const int MaxDisplayedItems = 10;
 
@@ -31,17 +26,64 @@ namespace MarsarahUI.Patches.UI
 		private const float DefaultGridTopOffset = 20f;
 		private const float OthersGap = 7f;
 
-		private class ContainerItemEntry
-		{
-			internal ItemDrop.ItemData Item;
-			internal string LocalizedName;
-			internal int Count;
+		private static GameObject containerContentsArea;
+		private static RectTransform areaTransform;
+		private static RectTransform hoverTransform;
+		private static RectTransform othersTransform;
 
-			internal ContainerItemEntry(ItemDrop.ItemData item, string localizedName)
+		private static readonly List<Image> itemIcons = new List<Image>();
+		private static readonly List<Text> itemCounts = new List<Text>();
+		private static Text othersText;
+
+		private static bool updatingCrosshair;
+		private static bool contentsRequested;
+		private static ContainerContentsMode requestedIconMode = ContainerContentsMode.Off;
+
+		private static Inventory cachedInventory;
+
+		private static readonly List<ItemSnapshot> cachedSnapshot = new List<ItemSnapshot>();
+		private static readonly List<ItemSnapshot> currentSnapshot = new List<ItemSnapshot>();
+
+		private static readonly List<ContainerItemEntry> items = new List<ContainerItemEntry>();
+		private static readonly Dictionary<string, int> itemLookup = new Dictionary<string, int>();
+		private static readonly StringBuilder textBuilder = new StringBuilder();
+
+		private static string cachedText;
+		private static string cachedLanguage;
+		private static HoverInfoMode cachedHoverMode = HoverInfoMode.Off;
+
+		private static bool iconsDirty = true;
+
+		private static ContainerContentsMode layoutMode = ContainerContentsMode.Off;
+		private static Vector2 layoutOffset;
+		private static float layoutScale = -1f;
+		private static float layoutHoverWidth = -1f;
+
+		private struct ItemSnapshot
+		{
+			public string Name;
+			public int Count;
+			public Sprite Icon;
+
+			public ItemSnapshot(string name, int count, Sprite icon)
 			{
-				Item = item;
-				LocalizedName = localizedName;
-				Count = 0;
+				Name = name;
+				Count = count;
+				Icon = icon;
+			}
+		}
+
+		private struct ContainerItemEntry
+		{
+			public string Name;
+			public Sprite Icon;
+			public int Count;
+
+			public ContainerItemEntry(string name, Sprite icon, int count)
+			{
+				Name = name;
+				Icon = icon;
+				Count = count;
 			}
 		}
 
@@ -50,99 +92,214 @@ namespace MarsarahUI.Patches.UI
 		{
 			private static void Prefix()
 			{
-				if (ConfigManager.EffectiveDetailedHoverInfoChoice == HoverInfoMode.Off) return;
-				if (ConfigManager.EffectiveContainerContentsChoice == ContainerContentsMode.Off) return;
+				updatingCrosshair = true;
+				contentsRequested = false;
+				requestedIconMode = ContainerContentsMode.Off;
+			}
 
-				HideIcons();
+			private static void Postfix()
+			{
+				updatingCrosshair = false;
+
+				if (requestedIconMode == ContainerContentsMode.IconsHorizontal ||
+					requestedIconMode == ContainerContentsMode.IconsVertical)
+				{
+					ShowIcons(requestedIconMode);
+				}
+				else
+				{
+					HideIcons();
+				}
+
+				if (!contentsRequested && cachedInventory != null)
+				{
+					ClearContentsCache();
+				}
 			}
 		}
 
-		private static List<ContainerItemEntry> GetContainerItems(Inventory inventory)
+		[HarmonyPatch(typeof(Hud), "OnDestroy")]
+		private static class HudDestroyPatch
 		{
-			List<ContainerItemEntry> items = new List<ContainerItemEntry>();
-			Dictionary<string, ContainerItemEntry> itemLookup = new Dictionary<string, ContainerItemEntry>();
-
-			foreach (ItemDrop.ItemData item in inventory.GetAllItems())
+			private static void Postfix()
 			{
-				if (item?.m_shared == null) continue;
+				ClearContentsCache();
 
-				string itemKey = item.m_shared.m_name;
+				containerContentsArea = null;
+				areaTransform = null;
+				hoverTransform = null;
+				othersTransform = null;
+				othersText = null;
 
-				if (!itemLookup.TryGetValue(itemKey, out ContainerItemEntry entry))
-				{
-					string localizedName = Localization.instance.Localize(item.m_shared.m_name);
+				itemIcons.Clear();
+				itemCounts.Clear();
 
-					entry = new ContainerItemEntry(item, localizedName);
-					itemLookup.Add(itemKey, entry);
-					items.Add(entry);
-				}
+				updatingCrosshair = false;
+				contentsRequested = false;
+				requestedIconMode = ContainerContentsMode.Off;
 
-				entry.Count += item.m_stack;
+				layoutMode = ContainerContentsMode.Off;
+				layoutOffset = Vector2.zero;
+				layoutScale = -1f;
+				layoutHoverWidth = -1f;
+
+				log.Info("Cleared container contents UI and caches.");
 			}
-
-			return items;
 		}
 
 		internal static string GetContainerInventoryList(Container container, Inventory inventory)
 		{
 			ContainerContentsMode mode = ConfigManager.EffectiveContainerContentsChoice;
 
-			if (mode == ContainerContentsMode.Off) return "";
+			if (mode == ContainerContentsMode.Off || inventory == null) return "";
 			if (CompatibilityManager.TweaksIsContainerSealed(container)) return "This chest is sealed.";
 
-			List<ContainerItemEntry> items = GetContainerItems(inventory);
+			bool iconMode = mode == ContainerContentsMode.IconsHorizontal || mode == ContainerContentsMode.IconsVertical;
+
+			if (iconMode && !updatingCrosshair) return "";
+
+			RefreshContainerContents(inventory, iconMode);
+
+			if (updatingCrosshair)
+			{
+				contentsRequested = true;
+			}
 
 			if (items.Count == 0) return "";
 
-			if (mode == ContainerContentsMode.IconsHorizontal || mode == ContainerContentsMode.IconsVertical)
+			if (iconMode)
 			{
-				ShowIcons(items, mode);
+				requestedIconMode = mode;
 				return "";
 			}
 
 			if (mode != ContainerContentsMode.Text) return "";
 
-			StringBuilder stringBuilder = new StringBuilder();
-			int shown = 0;
-			int total = items.Count;
+			return GetCachedText();
+		}
 
+		private static void RefreshContainerContents(Inventory inventory, bool includeIcons)
+		{
+			currentSnapshot.Clear();
+
+			foreach (ItemDrop.ItemData item in inventory.GetAllItems())
+			{
+				if (item?.m_shared == null || item.m_shared.m_name == null) continue;
+
+				Sprite icon = includeIcons ? item.GetIcon() : null;
+
+				currentSnapshot.Add(new ItemSnapshot(item.m_shared.m_name, item.m_stack, icon));
+			}
+
+			bool changed = !ReferenceEquals(cachedInventory, inventory) || cachedSnapshot.Count != currentSnapshot.Count;
+
+			if (!changed)
+			{
+				for (int i = 0; i < currentSnapshot.Count; i++)
+				{
+					ItemSnapshot current = currentSnapshot[i];
+					ItemSnapshot cached = cachedSnapshot[i];
+
+					if (current.Name != cached.Name ||
+						current.Count != cached.Count ||
+						current.Icon != cached.Icon)
+					{
+						changed = true;
+						break;
+					}
+				}
+			}
+
+			if (!changed) return;
+
+			cachedInventory = inventory;
+
+			cachedSnapshot.Clear();
+			cachedSnapshot.AddRange(currentSnapshot);
+
+			RebuildGroupedItems();
+
+			cachedText = null;
+			iconsDirty = true;
+		}
+
+		private static void RebuildGroupedItems()
+		{
+			items.Clear();
+			itemLookup.Clear();
+
+			foreach (ItemSnapshot item in cachedSnapshot)
+			{
+				if (itemLookup.TryGetValue(item.Name, out int index))
+				{
+					ContainerItemEntry entry = items[index];
+					entry.Count += item.Count;
+					items[index] = entry;
+				}
+				else
+				{
+					itemLookup.Add(item.Name, items.Count);
+					items.Add(new ContainerItemEntry(item.Name, item.Icon, item.Count));
+				}
+			}
+		}
+
+		private static string GetCachedText()
+		{
+			string language = Localization.instance.GetSelectedLanguage();
+			HoverInfoMode hoverMode = ConfigManager.EffectiveDetailedHoverInfoChoice;
+
+			if (cachedText != null && cachedLanguage == language && cachedHoverMode == hoverMode)
+			{
+				return cachedText;
+			}
+
+			cachedLanguage = language;
+			cachedHoverMode = hoverMode;
+
+			textBuilder.Clear();
+
+			int shown = Mathf.Min(items.Count, MaxDisplayedItems);
+			int remaining = items.Count - shown;
 			int maxCountLength = 2;
 
-			for (int i = 0; i < Mathf.Min(items.Count, 10); i++)
+			for (int i = 0; i < shown; i++)
 			{
 				maxCountLength = Mathf.Max(maxCountLength, items[i].Count.ToString().Length);
 			}
 
-			if (total > 10)
+			if (remaining > 0)
 			{
-				maxCountLength = Mathf.Max(maxCountLength, $"+{total - 10}".Length);
+				maxCountLength = Mathf.Max(maxCountLength, $"+{remaining}".Length);
 			}
 
 			int namePosition = 25 + Mathf.Max(0, maxCountLength - 2) * 10;
 
-			foreach (ContainerItemEntry item in items)
+			for (int i = 0; i < shown; i++)
 			{
-				if (shown >= 10) break;
+				ContainerItemEntry item = items[i];
 
+				string localizedName = Localization.instance.Localize(item.Name);
 				string countColored = UIDetailedHovers.PaintTextIfEnabled(item.Count.ToString(), Color.yellow);
-				string nameColored = UIDetailedHovers.PaintTextIfEnabled(item.LocalizedName, Color.gray);
+				string nameColored = UIDetailedHovers.PaintTextIfEnabled(localizedName, Color.gray);
 
-				stringBuilder.AppendLine($"{countColored}<pos={namePosition}>{nameColored}");
-				shown++;
+				textBuilder.AppendLine($"{countColored}<pos={namePosition}>{nameColored}");
 			}
 
-			if (total > 10)
+			if (remaining > 0)
 			{
-				string number = UIDetailedHovers.PaintTextIfEnabled($"+{total - 10}", Color.yellow);
+				string number = UIDetailedHovers.PaintTextIfEnabled($"+{remaining}", Color.yellow);
 				string others = UIDetailedHovers.PaintTextIfEnabled("Others", Color.gray);
 
-				stringBuilder.AppendLine($"{number}<pos={namePosition}>{others}");
+				textBuilder.AppendLine($"{number}<pos={namePosition}>{others}");
 			}
 
-			return stringBuilder.ToString().TrimEnd();
+			cachedText = textBuilder.ToString().TrimEnd();
+
+			return cachedText;
 		}
 
-		private static void ShowIcons(List<ContainerItemEntry> items, ContainerContentsMode mode)
+		private static void ShowIcons(ContainerContentsMode mode)
 		{
 			if (Hud.instance == null || Hud.instance.m_hoverName == null) return;
 
@@ -152,35 +309,15 @@ namespace MarsarahUI.Patches.UI
 
 			ConfigureIconLayout(mode);
 
-			containerContentsArea.SetActive(true);
-
-			int shown = Mathf.Min(items.Count, MaxDisplayedItems);
-
-			PositionIcons(shown, mode);
-
-			for (int i = 0; i < MaxDisplayedItems; i++)
+			if (iconsDirty)
 			{
-				if (i < shown)
-				{
-					UpdateItemIcon(items[i], i);
-					itemIcons[i].gameObject.SetActive(true);
-				}
-				else
-				{
-					itemIcons[i].gameObject.SetActive(false);
-				}
+				UpdateIcons();
+				iconsDirty = false;
 			}
 
-			int remaining = items.Count - MaxDisplayedItems;
-
-			if (remaining > 0)
+			if (!containerContentsArea.activeSelf)
 			{
-				othersText.text = $"+{remaining} Others";
-				othersText.gameObject.SetActive(true);
-			}
-			else
-			{
-				othersText.gameObject.SetActive(false);
+				containerContentsArea.SetActive(true);
 			}
 		}
 
@@ -189,11 +326,14 @@ namespace MarsarahUI.Patches.UI
 			if (containerContentsArea != null) return;
 			if (Hud.instance == null || Hud.instance.m_hoverName == null) return;
 
+			hoverTransform = Hud.instance.m_hoverName.rectTransform;
+
 			containerContentsArea = new GameObject("ContainerContentsArea");
 			containerContentsArea.layer = 5;
-			containerContentsArea.transform.SetParent(Hud.instance.m_hoverName.transform, false);
+			containerContentsArea.SetActive(false);
+			containerContentsArea.transform.SetParent(hoverTransform, false);
 
-			RectTransform areaTransform = containerContentsArea.AddComponent<RectTransform>();
+			areaTransform = containerContentsArea.AddComponent<RectTransform>();
 			areaTransform.anchorMin = new Vector2(0.5f, 0.5f);
 			areaTransform.anchorMax = new Vector2(0.5f, 0.5f);
 			areaTransform.pivot = new Vector2(0.5f, 1f);
@@ -211,19 +351,24 @@ namespace MarsarahUI.Patches.UI
 			othersText = CreateTextObject("ContainerContentsOthers", containerContentsArea, Color.white, "AveriaSansLibre-Bold", OthersFontSize, TextAnchor.MiddleLeft, Vector2.zero, new Vector2(220f, 25f));
 			othersText.raycastTarget = false;
 
-			RectTransform othersTransform = othersText.GetComponent<RectTransform>();
+			othersTransform = othersText.rectTransform;
 			othersTransform.anchorMin = new Vector2(0.5f, 1f);
 			othersTransform.anchorMax = new Vector2(0.5f, 1f);
 			othersTransform.pivot = new Vector2(0f, 1f);
 
 			othersText.gameObject.SetActive(false);
+
+			layoutMode = ContainerContentsMode.Off;
+			iconsDirty = true;
+
+			log.Info("Created container contents icon UI.");
 		}
 
 		private static void CreateIconSlot(int index)
 		{
 			Image icon = CreateUIImageObject($"ContainerItemIcon_{index}", containerContentsArea, Vector2.zero, new Vector2(IconSize, IconSize));
 
-			RectTransform iconTransform = icon.GetComponent<RectTransform>();
+			RectTransform iconTransform = icon.rectTransform;
 			iconTransform.anchorMin = new Vector2(0.5f, 1f);
 			iconTransform.anchorMax = new Vector2(0.5f, 1f);
 			iconTransform.pivot = new Vector2(0.5f, 1f);
@@ -233,7 +378,7 @@ namespace MarsarahUI.Patches.UI
 
 			Text countText = CreateTextObject($"ContainerItemCount_{index}", icon.gameObject, Color.white, "AveriaSansLibre-Bold", CountFontSize, TextAnchor.LowerRight, Vector2.zero, new Vector2(IconSize, IconSize));
 
-			RectTransform countTransform = countText.GetComponent<RectTransform>();
+			RectTransform countTransform = countText.rectTransform;
 			countTransform.anchorMin = Vector2.zero;
 			countTransform.anchorMax = Vector2.one;
 			countTransform.offsetMin = Vector2.zero;
@@ -249,6 +394,25 @@ namespace MarsarahUI.Patches.UI
 
 		private static void ConfigureIconLayout(ContainerContentsMode mode)
 		{
+			float scale = Mathf.Max(1, ConfigManager.ContainerContentsScale.Value) / 100f;
+			float hoverWidth = hoverTransform != null ? hoverTransform.rect.width : 350f;
+			Vector2 configuredOffset = ConfigManager.ContainerContentsOffset.Value;
+
+			bool modeChanged = layoutMode != mode;
+
+			if (!modeChanged &&
+				layoutScale == scale &&
+				layoutHoverWidth == hoverWidth &&
+				layoutOffset == configuredOffset)
+			{
+				return;
+			}
+
+			layoutMode = mode;
+			layoutScale = scale;
+			layoutHoverWidth = hoverWidth;
+			layoutOffset = configuredOffset;
+
 			bool vertical = mode == ContainerContentsMode.IconsVertical;
 
 			int columns = vertical ? 2 : HorizontalColumns;
@@ -257,41 +421,29 @@ namespace MarsarahUI.Patches.UI
 			float gridWidth = columns * IconSize + (columns - 1) * IconSpacing;
 			float gridHeight = rows * IconSize + (rows - 1) * IconSpacing;
 
-			RectTransform areaTransform = containerContentsArea.GetComponent<RectTransform>();
-			RectTransform hoverTransform = Hud.instance.m_hoverName.GetComponent<RectTransform>();
-			float scale = Mathf.Max(1, ConfigManager.ContainerContentsScale.Value) / 100f;
-			areaTransform.localScale = Vector3.one * scale;
-
-			float hoverWidth = hoverTransform != null ? hoverTransform.rect.width : 350f;
-			Vector2 configuredOffset = ConfigManager.ContainerContentsOffset.Value;
-
 			float xPosition = -hoverWidth / 2f + gridWidth / 2f + DefaultGridLeftOffset + configuredOffset.x;
 			float yPosition = DefaultGridTopOffset + configuredOffset.y;
 
+			areaTransform.localScale = Vector3.one * scale;
 			areaTransform.anchoredPosition = new Vector2(xPosition, yPosition);
 			areaTransform.sizeDelta = new Vector2(gridWidth, gridHeight);
 
-			for (int i = 0; i < itemIcons.Count; i++)
-			{
-				itemIcons[i].rectTransform.sizeDelta = new Vector2(IconSize, IconSize);
-				itemCounts[i].fontSize = CountFontSize;
-			}
-
-			othersText.fontSize = OthersFontSize;
-
-			RectTransform othersTransform = othersText.GetComponent<RectTransform>();
 			othersTransform.anchoredPosition = new Vector2(-gridWidth / 2f, -(gridHeight + OthersGap));
+
+			if (modeChanged)
+			{
+				PositionIcons(mode);
+			}
 		}
 
-		private static void PositionIcons(int shown, ContainerContentsMode mode)
+		private static void PositionIcons(ContainerContentsMode mode)
 		{
 			bool vertical = mode == ContainerContentsMode.IconsVertical;
 
 			int columns = vertical ? 2 : HorizontalColumns;
-
 			float gridWidth = columns * IconSize + (columns - 1) * IconSpacing;
 
-			for (int i = 0; i < shown; i++)
+			for (int i = 0; i < itemIcons.Count; i++)
 			{
 				int row;
 				int column;
@@ -314,32 +466,105 @@ namespace MarsarahUI.Patches.UI
 			}
 		}
 
+		private static void UpdateIcons()
+		{
+			int shown = Mathf.Min(items.Count, MaxDisplayedItems);
+
+			for (int i = 0; i < MaxDisplayedItems; i++)
+			{
+				bool visible = i < shown;
+
+				if (visible)
+				{
+					UpdateItemIcon(items[i], i);
+				}
+				else
+				{
+					itemIcons[i].sprite = null;
+					itemCounts[i].text = "";
+				}
+
+				if (itemIcons[i].gameObject.activeSelf != visible)
+				{
+					itemIcons[i].gameObject.SetActive(visible);
+				}
+			}
+
+			int remaining = items.Count - shown;
+			bool showOthers = remaining > 0;
+
+			if (showOthers)
+			{
+				string text = $"+{remaining} Others";
+
+				if (othersText.text != text)
+				{
+					othersText.text = text;
+				}
+			}
+
+			if (othersText.gameObject.activeSelf != showOthers)
+			{
+				othersText.gameObject.SetActive(showOthers);
+			}
+		}
+
 		private static void UpdateItemIcon(ContainerItemEntry entry, int index)
 		{
-			Sprite sprite = entry.Item.GetIcon();
-
-			if (sprite == null)
+			if (entry.Icon == null)
 			{
-				log.Warn($"No icon found for container item '{entry.LocalizedName}'.");
+				log.Warn($"No icon found for container item '{entry.Name}'.");
 				itemIcons[index].sprite = null;
 				itemCounts[index].text = "";
 				return;
 			}
 
-			itemIcons[index].sprite = sprite;
-			itemCounts[index].text = entry.Count > 1 ? entry.Count.ToString() : "";
+			if (itemIcons[index].sprite != entry.Icon)
+			{
+				itemIcons[index].sprite = entry.Icon;
+			}
+
+			string count = entry.Count > 1 ? entry.Count.ToString() : "";
+
+			if (itemCounts[index].text != count)
+			{
+				itemCounts[index].text = count;
+			}
+		}
+
+		private static void ClearContentsCache()
+		{
+			cachedInventory = null;
+
+			cachedSnapshot.Clear();
+			currentSnapshot.Clear();
+
+			items.Clear();
+			itemLookup.Clear();
+			textBuilder.Clear();
+
+			cachedText = null;
+			cachedLanguage = null;
+			cachedHoverMode = HoverInfoMode.Off;
+
+			iconsDirty = true;
 		}
 
 		private static void HideIcons()
 		{
-			if (containerContentsArea == null) return;
-
-			containerContentsArea.SetActive(false);
+			if (containerContentsArea != null && containerContentsArea.activeSelf)
+			{
+				containerContentsArea.SetActive(false);
+			}
 		}
 
 		internal static void HideContainerContents()
 		{
 			HideIcons();
+			ClearContentsCache();
+
+			contentsRequested = false;
+			requestedIconMode = ContainerContentsMode.Off;
 		}
 	}
 }
