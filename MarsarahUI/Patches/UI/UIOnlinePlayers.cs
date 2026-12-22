@@ -1,7 +1,6 @@
 ﻿using HarmonyLib;
 using MarsarahUI.Managers;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 using static ZNet;
@@ -12,29 +11,18 @@ namespace MarsarahUI.Patches.UI
 	{
 		private static readonly LogManager log = new LogManager("UI Online Players", LogManager.LogLevel.Warning);
 
-		private static readonly List<PlayerInfo> playerInfoList = new List<PlayerInfo>();
-
 		private const int NumOnlinePlayerSlots = 21;
 		private const float UIPartyPlayerTextDistanceV = -25f;
+
+		private const bool ShowSoloForTesting = false;
 
 		private static GameObject UIPartyArea;
 		private static readonly List<Text> UIPlayerTexts = new List<Text>();
 
 		private static bool wasEnabled;
 
-		[HarmonyPatch(typeof(ZNet), "Update")]
-		private static class OnlinePartyIndicator_Patch
-		{
-			private static void Prefix(ref List<PlayerInfo> ___m_players)
-			{
-				if (ZNet.instance != null && ZNet.instance.IsDedicated()) return;
-				if (!ConfigManager.EffectiveShowOnlinePlayers) return;
-				if (___m_players == null) return;
-
-				playerInfoList.Clear();
-				playerInfoList.AddRange(___m_players);
-			}
-		}
+		private static int lastFormattedPlayerCount = -1;
+		private static string cachedHeaderText;
 
 		[HarmonyPatch(typeof(Hud), "Update")]
 		private static class OnlinePlayers_HUDUpdatePatch
@@ -68,7 +56,8 @@ namespace MarsarahUI.Patches.UI
 
 				if (Player.m_localPlayer == null || UIPartyArea == null) return;
 
-				int numPlayersTotal = playerInfoList.Count;
+				List<PlayerInfo> playerInfoList = ZNet.instance != null ? ZNet.instance.GetPlayerList() : null;
+				int numPlayersTotal = playerInfoList != null ? playerInfoList.Count : 0;
 
 				bool isUIHidden = Hud.IsUserHidden();
 				bool isLoadScreenActive = IsLoadScreenActive(__instance);
@@ -78,7 +67,7 @@ namespace MarsarahUI.Patches.UI
 					ShowUI &&
 					!isUIHidden &&
 					!isLoadScreenActive &&
-					numPlayersTotal > 1;
+					(numPlayersTotal > 1 || (ShowSoloForTesting && numPlayersTotal == 1));
 
 				if (UIPartyArea.activeSelf != shouldShowArea)
 				{
@@ -96,35 +85,70 @@ namespace MarsarahUI.Patches.UI
 				bool shouldShowHeader = !chatVisible;
 				bool shouldShowPlayerList = ShowPlayerList && !chatVisible;
 
-				UIPlayerTexts[0].enabled = shouldShowHeader;
-				UIPlayerTexts[0].color = Color.green;
-				UIPlayerTexts[0].text = $"Online: {numPlayersTotal}";
+				UpdatePlayerText(UIPlayerTexts[0], GetCachedHeaderText(numPlayersTotal), Color.green, shouldShowHeader);
 
 				for (int i = 1; i < NumOnlinePlayerSlots; i++)
 				{
+					Text playerText = UIPlayerTexts[i];
+
 					if (i <= numPlayersToFit)
 					{
-						UIPlayerTexts[i].enabled = shouldShowPlayerList;
-						UIPlayerTexts[i].color = Color.white;
-						UIPlayerTexts[i].text = playerInfoList[i - 1].m_name;
+						UpdatePlayerText(playerText, playerInfoList[i - 1].m_name, Color.white, shouldShowPlayerList);
 					}
 					else
 					{
-						UIPlayerTexts[i].enabled = false;
-						UIPlayerTexts[i].text = "";
+						if (playerText.enabled)
+							playerText.enabled = false;
+
+						if (playerText.text != string.Empty)
+							playerText.text = string.Empty;
 					}
 				}
 			}
 		}
 
+		private static string GetCachedHeaderText(int playerCount)
+		{
+			if (cachedHeaderText == null || lastFormattedPlayerCount != playerCount)
+			{
+				lastFormattedPlayerCount = playerCount;
+				cachedHeaderText = $"Online: {playerCount}";
+			}
+
+			return cachedHeaderText;
+		}
+
+		private static void UpdatePlayerText(Text playerText, string value, Color color, bool visible)
+		{
+			if (playerText == null) return;
+
+			if (playerText.enabled != visible)
+				playerText.enabled = visible;
+
+			if (playerText.color != color)
+				playerText.color = color;
+
+			if (playerText.text != value)
+				playerText.text = value;
+		}
+
+		private static bool HasValidUI()
+		{
+			if (UIPartyArea == null || UIPlayerTexts.Count != NumOnlinePlayerSlots)
+				return false;
+
+			foreach (Text playerText in UIPlayerTexts)
+			{
+				if (playerText == null)
+					return false;
+			}
+
+			return true;
+		}
+
 		private static void CreateUI(Hud hud)
 		{
-			if (UIPartyArea != null &&
-				UIPlayerTexts.Count == NumOnlinePlayerSlots &&
-				UIPlayerTexts.All(text => text != null))
-			{
-				return;
-			}
+			if (HasValidUI()) return;
 
 			int UITextFontSize = 16;
 			string UITextFontName = "AveriaSansLibre-Bold";
@@ -161,7 +185,7 @@ namespace MarsarahUI.Patches.UI
 		{
 			foreach (Text playerText in UIPlayerTexts)
 			{
-				if (playerText != null)
+				if (playerText != null && playerText.enabled)
 				{
 					playerText.enabled = false;
 				}
