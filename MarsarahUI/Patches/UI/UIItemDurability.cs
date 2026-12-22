@@ -1,10 +1,9 @@
 ﻿using HarmonyLib;
 using MarsarahUI.Managers;
-using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,83 +11,87 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UIItemDurability : UIController
 	{
-		private static readonly LogManager log = new LogManager("UI Item Durability", LogManager.LogLevel.Warning);
+		private static readonly LogManager log = new LogManager("UI Item Durability", LogManager.LogLevel.Info);
 
 		private static readonly FieldInfo hotkeyItemsField;
 		private static readonly FieldInfo hotkeyElementsField;
 		private static readonly FieldInfo hotkeyDurabilityField;
 
-		private static readonly FieldInfo inventoryField;
-		private static readonly FieldInfo elementsField;
-		private static readonly FieldInfo durabilityField;
-
 		private static Sprite customSprite;
-		private static readonly Dictionary<Image, Sprite> originalSprites = new Dictionary<Image, Sprite>();
-
+		private static bool spriteLookupAttempted;
 		private static bool wasEnabled;
+
+		private const float CacheCleanupInterval = 2f;
+		private static float nextCacheCleanup;
+
+		private class HotkeyData
+		{
+			public List<ItemDrop.ItemData> Items;
+			public IList Elements;
+		}
+
+		private class HotkeyElementData
+		{
+			public GuiBar DurabilityBar;
+		}
+
+		private class DurabilityBarData
+		{
+			public Image Image;
+			public Sprite OriginalSprite;
+			public bool SpriteModified;
+		}
+
+		private static ConditionalWeakTable<HotkeyBar, HotkeyData> hotkeyCache = new ConditionalWeakTable<HotkeyBar, HotkeyData>();
+		private static ConditionalWeakTable<object, HotkeyElementData> hotkeyElementCache = new ConditionalWeakTable<object, HotkeyElementData>();
+
+		private static readonly Dictionary<GuiBar, DurabilityBarData> durabilityBarCache = new Dictionary<GuiBar, DurabilityBarData>();
+		private static readonly List<GuiBar> destroyedBars = new List<GuiBar>();
 
 		static UIItemDurability()
 		{
 			hotkeyItemsField = AccessTools.Field(typeof(HotkeyBar), "m_items");
 			hotkeyElementsField = AccessTools.Field(typeof(HotkeyBar), "m_elements");
 
-			Type hotkeyElementType = typeof(HotkeyBar).GetNestedType("ElementData", BindingFlags.NonPublic);
+			var hotkeyElementType = typeof(HotkeyBar).GetNestedType("ElementData", BindingFlags.NonPublic);
 			hotkeyDurabilityField = hotkeyElementType != null ? AccessTools.Field(hotkeyElementType, "m_durability") : null;
 
-			inventoryField = AccessTools.Field(typeof(InventoryGrid), "m_inventory");
-			elementsField = AccessTools.Field(typeof(InventoryGrid), "m_elements");
-
-			if (elementsField != null)
+			if (hotkeyItemsField == null || hotkeyElementsField == null || hotkeyDurabilityField == null)
 			{
-				Type elementType = elementsField.FieldType.GetGenericArguments()[0];
-				durabilityField = AccessTools.Field(elementType, "m_durability");
-			}
-
-			if (hotkeyItemsField == null || hotkeyElementsField == null || hotkeyDurabilityField == null ||
-				inventoryField == null || elementsField == null || durabilityField == null)
-			{
-				log.Error("Failed to locate one or more fields required for item durability bars.");
+				log.Error("Failed to locate one or more fields required for hotkey durability bars.");
 			}
 		}
 
 		[HarmonyPatch(typeof(HotkeyBar), "UpdateIcons")]
 		private static class ItemDurability_HotkeyBarPatch
 		{
-			private static void Postfix(HotkeyBar __instance, Player player)
+			private static void Prefix(out bool __state)
 			{
-				if (!ConfigManager.EffectiveColoredItemDurabilityBar)
-				{
-					if (wasEnabled)
-					{
-						RestoreOriginalSprites();
-						wasEnabled = false;
-					}
+				__state = BeginUpdate();
+			}
 
-					return;
-				}
-
-				wasEnabled = true;
-
+			private static void Postfix(HotkeyBar __instance, Player player, bool __state)
+			{
+				if (!__state) return;
 				if (!player || player.IsDead()) return;
-				if (hotkeyItemsField == null || hotkeyElementsField == null || hotkeyDurabilityField == null) return;
 
-				List<ItemDrop.ItemData> items = hotkeyItemsField.GetValue(__instance) as List<ItemDrop.ItemData>;
-				IList elements = hotkeyElementsField.GetValue(__instance) as IList;
+				HotkeyData data = GetHotkeyData(__instance);
 
-				if (items == null || elements == null) return;
+				if (data == null) return;
 
-				foreach (ItemDrop.ItemData item in items)
+				foreach (ItemDrop.ItemData item in data.Items)
 				{
-					if (item == null || !item.m_shared.m_useDurability) continue;
+					if (item?.m_shared == null || !item.m_shared.m_useDurability) continue;
 
 					int index = item.m_gridPos.x;
-					if (index < 0 || index >= elements.Count) continue;
 
-					object elementData = elements[index];
+					if (index < 0 || index >= data.Elements.Count) continue;
+
+					object elementData = data.Elements[index];
+
 					if (elementData == null) continue;
 
-					GuiBar durabilityBar = hotkeyDurabilityField.GetValue(elementData) as GuiBar;
-					if (durabilityBar == null) continue;
+					GuiBar durabilityBar = GetHotkeyDurabilityBar(elementData);
 
 					ApplyDurabilityStyle(durabilityBar, item);
 				}
@@ -98,73 +101,176 @@ namespace MarsarahUI.Patches.UI
 		[HarmonyPatch(typeof(InventoryGrid), "UpdateGui")]
 		private static class ItemDurability_InventoryGridPatch
 		{
-			private static void Postfix(InventoryGrid __instance)
+			private static void Prefix(out bool __state)
 			{
-				if (!ConfigManager.EffectiveColoredItemDurabilityBar)
+				__state = BeginUpdate();
+			}
+
+			private static void Postfix(Inventory ___m_inventory, List<InventoryElement> ___m_elements, bool __state)
+			{
+				if (!__state) return;
+				if (___m_inventory == null || ___m_elements == null) return;
+
+				int width = ___m_inventory.GetWidth();
+
+				foreach (ItemDrop.ItemData item in ___m_inventory.GetAllItems())
 				{
-					if (wasEnabled)
-					{
-						RestoreOriginalSprites();
-						wasEnabled = false;
-					}
-
-					return;
-				}
-
-				wasEnabled = true;
-
-				if (inventoryField == null || elementsField == null || durabilityField == null) return;
-
-				Inventory inventory = inventoryField.GetValue(__instance) as Inventory;
-				if (inventory == null) return;
-
-				IList elements = elementsField.GetValue(__instance) as IList;
-				if (elements == null) return;
-
-				int width = inventory.GetWidth();
-
-				foreach (ItemDrop.ItemData item in inventory.GetAllItems())
-				{
-					if (item == null || !item.m_shared.m_useDurability) continue;
+					if (item?.m_shared == null || !item.m_shared.m_useDurability) continue;
 
 					int index = item.m_gridPos.y * width + item.m_gridPos.x;
-					if (index < 0 || index >= elements.Count) continue;
 
-					object element = elements[index];
+					if (index < 0 || index >= ___m_elements.Count) continue;
+
+					InventoryElement element = ___m_elements[index];
+
 					if (element == null) continue;
 
-					GuiBar durabilityBar = durabilityField.GetValue(element) as GuiBar;
-					if (durabilityBar == null) continue;
-
-					ApplyDurabilityStyle(durabilityBar, item);
+					ApplyDurabilityStyle(element.m_durability, item);
 				}
 			}
 		}
 
+		[HarmonyPatch(typeof(Hud), "OnDestroy")]
+		private static class ItemDurability_HudDestroyPatch
+		{
+			private static void Postfix()
+			{
+				RestoreOriginalStyles();
+
+				hotkeyCache = new ConditionalWeakTable<HotkeyBar, HotkeyData>();
+				hotkeyElementCache = new ConditionalWeakTable<object, HotkeyElementData>();
+
+				customSprite = null;
+				spriteLookupAttempted = false;
+				wasEnabled = false;
+				nextCacheCleanup = 0f;
+
+				log.Info("Cleared item durability caches.");
+			}
+		}
+
+		private static bool BeginUpdate()
+		{
+			bool enabled = ConfigManager.EffectiveColoredItemDurabilityBar;
+
+			if (!enabled)
+			{
+				if (wasEnabled)
+				{
+					RestoreOriginalStyles();
+					wasEnabled = false;
+				}
+
+				return false;
+			}
+
+			if (!wasEnabled)
+			{
+				wasEnabled = true;
+				log.Info("Colored item durability bars enabled.");
+			}
+
+			PruneDestroyedBars();
+
+			return true;
+		}
+
+		private static HotkeyData GetHotkeyData(HotkeyBar hotkeyBar)
+		{
+			if (hotkeyCache.TryGetValue(hotkeyBar, out HotkeyData cachedData))
+			{
+				return cachedData;
+			}
+
+			if (hotkeyItemsField == null || hotkeyElementsField == null) return null;
+
+			HotkeyData data = new HotkeyData
+			{
+				Items = hotkeyItemsField.GetValue(hotkeyBar) as List<ItemDrop.ItemData>,
+				Elements = hotkeyElementsField.GetValue(hotkeyBar) as IList
+			};
+
+			if (data.Items == null || data.Elements == null) return null;
+
+			hotkeyCache.Add(hotkeyBar, data);
+
+			return data;
+		}
+
+		private static GuiBar GetHotkeyDurabilityBar(object elementData)
+		{
+			if (hotkeyElementCache.TryGetValue(elementData, out HotkeyElementData cachedData))
+			{
+				return cachedData.DurabilityBar;
+			}
+
+			if (hotkeyDurabilityField == null) return null;
+
+			HotkeyElementData data = new HotkeyElementData
+			{
+				DurabilityBar = hotkeyDurabilityField.GetValue(elementData) as GuiBar
+			};
+
+			hotkeyElementCache.Add(elementData, data);
+
+			return data.DurabilityBar;
+		}
+
+		private static DurabilityBarData GetDurabilityBarData(GuiBar durabilityBar)
+		{
+			if (durabilityBarCache.TryGetValue(durabilityBar, out DurabilityBarData cachedData))
+			{
+				if (cachedData.Image != null)
+				{
+					return cachedData;
+				}
+
+				durabilityBarCache.Remove(durabilityBar);
+			}
+
+			if (durabilityBar.m_bar == null) return null;
+
+			Image barImage = durabilityBar.m_bar.GetComponent<Image>();
+
+			if (barImage == null) return null;
+
+			DurabilityBarData data = new DurabilityBarData
+			{
+				Image = barImage,
+				OriginalSprite = barImage.sprite
+			};
+
+			durabilityBarCache.Add(durabilityBar, data);
+
+			return data;
+		}
+
 		private static void ApplyDurabilityStyle(GuiBar durabilityBar, ItemDrop.ItemData item)
 		{
-			Image barImage = durabilityBar.m_bar?.GetComponent<Image>();
-			if (barImage == null) return;
+			if (durabilityBar == null || !durabilityBar.gameObject.activeInHierarchy) return;
+
+			DurabilityBarData data = GetDurabilityBarData(durabilityBar);
+
+			if (data == null) return;
 
 			float durabilityPercent = item.GetDurabilityPercentage();
+
 			durabilityBar.SetColor(GetDurabilityColor(durabilityPercent));
 
 			Sprite sprite = GetCustomSprite();
 
-			if (sprite != null)
+			if (sprite != null && data.Image.sprite != sprite)
 			{
-				if (!originalSprites.ContainsKey(barImage))
-				{
-					originalSprites[barImage] = barImage.sprite;
-				}
-
-				if (barImage.sprite != sprite)
-				{
-					barImage.sprite = sprite;
-				}
+				data.Image.sprite = sprite;
+				data.SpriteModified = true;
 			}
 
-			FlashDurabilityBarAtZero(durabilityBar, item);
+			if (durabilityPercent <= 0f)
+			{
+				Color color = data.Image.color;
+				color.a = 0.5f + 0.5f * Mathf.Sin(Time.time * 10f);
+				data.Image.color = color;
+			}
 		}
 
 		private static Color GetDurabilityColor(float percent)
@@ -177,38 +283,62 @@ namespace MarsarahUI.Patches.UI
 			return Color.Lerp(Color.red, Color.yellow, percent * 2f);
 		}
 
-		private static void FlashDurabilityBarAtZero(GuiBar bar, ItemDrop.ItemData item)
+		private static void PruneDestroyedBars()
 		{
-			if (bar == null || item == null || bar.m_bar == null) return;
-			if (item.GetDurabilityPercentage() > 0f) return;
+			if (Time.unscaledTime < nextCacheCleanup) return;
 
-			Image barImage = bar.m_bar.GetComponent<Image>();
-			if (barImage == null) return;
+			nextCacheCleanup = Time.unscaledTime + CacheCleanupInterval;
 
-			Color color = barImage.color;
-			color.a = 0.5f + 0.5f * Mathf.Sin(Time.time * 10f);
-			barImage.color = color;
-		}
+			destroyedBars.Clear();
 
-		private static void RestoreOriginalSprites()
-		{
-			foreach (KeyValuePair<Image, Sprite> pair in originalSprites)
+			foreach (KeyValuePair<GuiBar, DurabilityBarData> pair in durabilityBarCache)
 			{
-				if (pair.Key != null)
+				if (pair.Key == null || pair.Value.Image == null)
 				{
-					pair.Key.sprite = pair.Value;
+					destroyedBars.Add(pair.Key);
 				}
 			}
 
-			originalSprites.Clear();
+			foreach (GuiBar durabilityBar in destroyedBars)
+			{
+				durabilityBarCache.Remove(durabilityBar);
+			}
 
-			log.Info("Restored vanilla durability bar sprites.");
+			if (destroyedBars.Count > 0)
+			{
+				log.Info($"Removed {destroyedBars.Count} destroyed durability bars from cache.");
+			}
+
+			destroyedBars.Clear();
+		}
+
+		private static void RestoreOriginalStyles()
+		{
+			foreach (KeyValuePair<GuiBar, DurabilityBarData> pair in durabilityBarCache)
+			{
+				if (pair.Key == null || pair.Value.Image == null) continue;
+
+				DurabilityBarData data = pair.Value;
+
+				if (data.SpriteModified)
+				{
+					data.Image.sprite = data.OriginalSprite;
+				}
+
+				pair.Key.ResetColor();
+			}
+
+			durabilityBarCache.Clear();
+			destroyedBars.Clear();
+
+			log.Info("Restored vanilla durability bar styles.");
 		}
 
 		private static Sprite GetCustomSprite()
 		{
-			if (customSprite != null) return customSprite;
+			if (spriteLookupAttempted) return customSprite;
 
+			spriteLookupAttempted = true;
 			customSprite = VanillaAssetManager.GetSprite("bar_stagger");
 
 			if (customSprite == null)
