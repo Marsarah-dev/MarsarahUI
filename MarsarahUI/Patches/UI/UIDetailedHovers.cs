@@ -1,6 +1,7 @@
 ﻿using HarmonyLib;
 using MarsarahUI.Managers;
 using System;
+using System.Text;
 using System.Reflection;
 using UnityEngine;
 using static MarsarahUI.Managers.ConfigManager;
@@ -9,7 +10,7 @@ namespace MarsarahUI.Patches.UI
 {
 	internal class UIDetailedHovers
 	{
-		private static readonly LogManager log = new LogManager("UI Detailed Hover Info", LogManager.LogLevel.Warning);
+		private static readonly LogManager log = new LogManager("UI Detailed Hover Info", LogManager.LogLevel.Info);
 
 		private static readonly MethodInfo GetHoneyLevelMethod = typeof(Beehive).GetMethod("GetHoneyLevel", BindingFlags.NonPublic | BindingFlags.Instance);
 
@@ -31,6 +32,33 @@ namespace MarsarahUI.Patches.UI
 		private static readonly MethodInfo GetBakeTimerMethod = typeof(Smelter).GetMethod("GetBakeTimer", BindingFlags.NonPublic | BindingFlags.Instance);
 
 		private static readonly MethodInfo ContainerCheckAccessMethod = AccessTools.Method(typeof(Container), "CheckAccess", new Type[] { typeof(long) });
+
+		private static readonly Func<Beehive, int> GetHoneyLevelGetter = CreateGetter<Beehive, int>(GetHoneyLevelMethod);
+
+		private static readonly Func<Plant, double> GetTimeSincePlantedGetter = CreateGetter<Plant, double>(GetTimeSincePlantedMethod);
+		private static readonly Func<Plant, float> GetGrowTimeGetter = CreateGetter<Plant, float>(GetGrowTimeMethod);
+
+		private static readonly Func<Fermenter, string> GetFermenterContentNameGetter = CreateGetter<Fermenter, string>(GetFermenterContentNameMethod);
+		private static readonly Func<Fermenter, double> GetFermentationTimeGetter = CreateGetter<Fermenter, double>(GetFermentationTimeMethod);
+
+		private static readonly Func<Smelter, int> GetQueueSizeGetter = CreateGetter<Smelter, int>(GetQueueSizeMethod);
+		private static readonly Func<Smelter, float> GetFuelGetter = CreateGetter<Smelter, float>(GetFuelMethod);
+		private static readonly Func<Smelter, float> GetBakeTimerGetter = CreateGetter<Smelter, float>(GetBakeTimerMethod);
+
+		private static GameObject cachedEggPrefab;
+		private static Character cachedEggCharacter;
+
+		[HarmonyPatch(typeof(Hud), "OnDestroy")]
+		private static class DetailedHoverHudDestroyPatch
+		{
+			private static void Postfix()
+			{
+				cachedEggPrefab = null;
+				cachedEggCharacter = null;
+
+				log.Info("Cleared detailed hover caches.");
+			}
+		}
 
 		[HarmonyPatch(typeof(Container), nameof(Container.GetHoverText))]
 		internal static class DetailedHoverContainer_Patch
@@ -146,7 +174,7 @@ namespace MarsarahUI.Patches.UI
 					return name;
 				}
 
-				int honeyLevel = (int)GetHoneyLevelMethod.Invoke(beehive, null);
+				int honeyLevel = InvokeGetter(beehive, GetHoneyLevelGetter, GetHoneyLevelMethod);
 				float produced = nview.GetZDO().GetFloat("product");
 				float remaining = beehive.m_secPerUnit - produced;
 
@@ -237,8 +265,8 @@ namespace MarsarahUI.Patches.UI
 
 				PlantHoverMode plantMode = ConfigManager.EffectivePlantHoverModeChoice;
 
-				double age = (double)GetTimeSincePlantedMethod.Invoke(plant, null);
-				float growTime = (float)GetGrowTimeMethod.Invoke(plant, null);
+				double age = InvokeGetter(plant, GetTimeSincePlantedGetter, GetTimeSincePlantedMethod);
+				float growTime = InvokeGetter(plant, GetGrowTimeGetter, GetGrowTimeMethod);
 
 				string growthLine = "";
 
@@ -317,7 +345,7 @@ namespace MarsarahUI.Patches.UI
 				switch (statusName)
 				{
 					case "Fermenting":
-						string contentName = Localization.instance.Localize((string)GetFermenterContentNameMethod.Invoke(fermenter, null));
+						string contentName = Localization.instance.Localize(InvokeGetter(fermenter, GetFermenterContentNameGetter, GetFermenterContentNameMethod));
 						string localizedExposed = Localization.instance.Localize("$piece_fermenter_exposed");
 						string localizedFermenting = Localization.instance.Localize("$piece_fermenter_fermenting");
 
@@ -326,7 +354,7 @@ namespace MarsarahUI.Patches.UI
 							return $"{name} ( {contentName} )\n{localizedExposed}";
 						}
 
-						double timePassed = (double)GetFermentationTimeMethod.Invoke(fermenter, null);
+						double timePassed = InvokeGetter(fermenter, GetFermentationTimeGetter, GetFermentationTimeMethod);
 						float totalTime = fermenter.m_fermentationDuration;
 
 						switch (ConfigManager.EffectiveFermenterHoverModeChoice)
@@ -352,7 +380,7 @@ namespace MarsarahUI.Patches.UI
 						break;
 
 					case "Ready":
-						string readyContentName = (string)GetFermenterContentNameMethod.Invoke(fermenter, null);
+						string readyContentName = InvokeGetter(fermenter, GetFermenterContentNameGetter, GetFermenterContentNameMethod);
 						string useKeyColored = $"[{PaintText(Localization.instance.Localize("$KEY_Use"), Color.yellow)}]";
 						string localizedReady = PaintTextIfEnabled(Localization.instance.Localize("$piece_fermenter_ready"), Color.green);
 						string localizedTap = Localization.instance.Localize("$piece_fermenter_tap");
@@ -451,20 +479,30 @@ namespace MarsarahUI.Patches.UI
 			}
 
 			string stationName = Localization.instance.Localize(station.m_name);
-			string slotInfo = "";
+			StringBuilder slotInfo = null;
 
 			int activeSlots = 0;
 			bool hasReadyItem = false;
 			bool frostFoundryFinished = false;
 			bool hasOvercookedItem = false;
 
+			bool isFrostFoundry = IsFrostFoundry(station);
+
+			object[] slotArguments = { 0, null, 0f, null, false };
+			object[] conversionArguments = { null };
+
 			for (int i = 0; i < station.m_slots.Length; i++)
 			{
-				object[] arguments = { i, null, 0f, null, false };
-				GetSlotMethod.Invoke(station, arguments);
+				slotArguments[0] = i;
+				slotArguments[1] = null;
+				slotArguments[2] = 0f;
+				slotArguments[3] = null;
+				slotArguments[4] = false;
 
-				string itemName = arguments[1] as string;
-				float cookedTime = (float)arguments[2];
+				GetSlotMethod.Invoke(station, slotArguments);
+
+				string itemName = slotArguments[1] as string;
+				float cookedTime = (float)slotArguments[2];
 
 				if (string.IsNullOrEmpty(itemName)) continue;
 
@@ -474,12 +512,15 @@ namespace MarsarahUI.Patches.UI
 					continue;
 				}
 
-				CookingStation.ItemConversion itemConversion = (CookingStation.ItemConversion)GetItemConversionMethod.Invoke(station, new object[] { itemName });
+				conversionArguments[0] = itemName;
+
+				CookingStation.ItemConversion itemConversion = (CookingStation.ItemConversion)GetItemConversionMethod.Invoke(station, conversionArguments);
+
 				if (itemConversion == null) continue;
 
 				activeSlots++;
 
-				if (IsFrostFoundry(station) && cookedTime >= itemConversion.m_cookTime)
+				if (isFrostFoundry && cookedTime >= itemConversion.m_cookTime)
 				{
 					frostFoundryFinished = true;
 					continue;
@@ -492,12 +533,19 @@ namespace MarsarahUI.Patches.UI
 
 				string displayText = BuildCookingSlotText(itemConversion, cookedTime, itemName);
 
-				slotInfo += "\n" + displayText;
+				if (slotInfo == null)
+				{
+					slotInfo = new StringBuilder();
+				}
+
+				slotInfo.Append('\n').Append(displayText);
 			}
 
 			if (frostFoundryFinished) return string.Empty;
 
 			if (activeSlots == 0 && !hasOvercookedItem) return null;
+
+			string slotText = slotInfo?.ToString() ?? "";
 
 			string useKeyColored = $"[{PaintText(Localization.instance.Localize("$KEY_Use"), Color.yellow)}]";
 			string localizedCook = Localization.instance.Localize("$piece_cstand_cook");
@@ -505,12 +553,10 @@ namespace MarsarahUI.Patches.UI
 
 			if (hasReadyItem || hasOvercookedItem)
 			{
-				return $"{stationName}\n{useKeyColored} {localizedTake}{slotInfo}";
+				return $"{stationName}\n{useKeyColored} {localizedTake}{slotText}";
 			}
 
-			return activeSlots >= station.m_slots.Length
-				? $"{stationName}{slotInfo}"
-				: $"{stationName}\n{useKeyColored} {localizedCook} {slotInfo}";
+			return activeSlots >= station.m_slots.Length ? $"{stationName}{slotText}" : $"{stationName}\n{useKeyColored} {localizedCook} {slotText}";
 		}
 
 		private static string BuildCookingSlotText(CookingStation.ItemConversion conversion, float cookedTime, string currentItemName)
@@ -613,9 +659,9 @@ namespace MarsarahUI.Patches.UI
 				return result;
 			}
 
-			float fuel = (float)GetFuelMethod.Invoke(smelter, null);
-			int queueSize = (int)GetQueueSizeMethod.Invoke(smelter, null);
-			float bakeTimer = (float)GetBakeTimerMethod.Invoke(smelter, null);
+			float fuel = InvokeGetter(smelter, GetFuelGetter, GetFuelMethod);
+			int queueSize = InvokeGetter(smelter, GetQueueSizeGetter, GetQueueSizeMethod);
+			float bakeTimer = InvokeGetter(smelter, GetBakeTimerGetter, GetBakeTimerMethod);
 
 			//log.Info($"Frigid Kiln: Fuel={fuel}, Queue={queueSize}, BakeTimer={bakeTimer}, SecondsPerProduct={smelter.m_secPerProduct}, FuelPerProduct={smelter.m_fuelPerProduct}");
 
@@ -694,9 +740,7 @@ namespace MarsarahUI.Patches.UI
 				double elapsed = ZNet.instance.GetTimeSeconds() - growStart;
 				float growTime = egg.m_growTime;
 
-				string creatureName = egg.m_grownPrefab?.GetComponent<Character>()?.m_name ??
-					egg.m_grownPrefab?.name ??
-					"Unknown";
+				string creatureName = GetEggCreatureName(egg);
 
 				creatureName = Localization.instance.Localize(creatureName);
 
@@ -806,6 +850,50 @@ namespace MarsarahUI.Patches.UI
 				!station.m_requireFire &&
 				station.m_slots != null &&
 				station.m_slots.Length == 1;
+		}
+
+		private static Func<TTarget, TResult> CreateGetter<TTarget, TResult>(MethodInfo method)
+		{
+			if (method == null) return null;
+
+			try
+			{
+				Func<TTarget, TResult> getter = Delegate.CreateDelegate(typeof(Func<TTarget, TResult>), method, false) as Func<TTarget, TResult>;
+
+				if (getter != null)
+				{
+					log.Info($"Created cached delegate for {method.DeclaringType.Name}.{method.Name}.");
+					return getter;
+				}
+
+				log.Warn($"Could not create cached delegate for {method.DeclaringType.Name}.{method.Name}. Using reflection.");
+			}
+			catch (Exception ex)
+			{
+				log.Warn($"Failed to create cached delegate for {method.DeclaringType.Name}.{method.Name}: {ex.Message}. Using reflection.");
+			}
+
+			return null;
+		}
+
+		private static TResult InvokeGetter<TTarget, TResult>(TTarget target, Func<TTarget, TResult> getter, MethodInfo method)
+		{
+			return getter != null ? getter(target) : (TResult)method.Invoke(target, null);
+		}
+
+		private static string GetEggCreatureName(EggGrow egg)
+		{
+			GameObject prefab = egg.m_grownPrefab;
+
+			if (prefab == null) return "Unknown";
+
+			if (cachedEggPrefab != prefab)
+			{
+				cachedEggPrefab = prefab;
+				cachedEggCharacter = prefab.GetComponent<Character>();
+			}
+
+			return (cachedEggCharacter != null ? cachedEggCharacter.m_name : null) ?? prefab.name ?? "Unknown";
 		}
 	}
 }
