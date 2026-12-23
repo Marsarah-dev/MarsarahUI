@@ -1,5 +1,13 @@
 ## <strong> 📜 Version History </strong>
 
+v1.8.0
+- **Updates:**
+  - Extensive performance optimization across the mod, reducing unnecessary calculations, UI updates and memory allocations.
+  - Optimized Enemy Nameplates, Taming Progress, Item Quality Indicator, Better Item Durability Bar, Detailed Hovers and Container Contents.
+  - Optimized Summon Counter, Enhanced Notifications, Smart Biome, Alternate Biome Names, Current Time and Day, Inventory Weight and Slots, Ashlands Heat Meter, Boat Speed and Online Players.
+  - Added Enemy Nameplate Distance (%), allowing the regular nameplate display distance to be adjusted between 50% and 200% of the vanilla distance.
+  - Changed the default Alternate Biome Names mode from OneRow to TwoRows.
+
 v1.7.2
 - **Updates:**
   - Smart Biome now accounts for the Crown of Valheim, displaying biomes in green while the Crown is worn.

@@ -1,6 +1,6 @@
 [size=5][b]Marsarah UI[/b][/size]
 
-[b]Version:[/b] 1.7.2
+[b]Version:[/b] 1.8.0
 [b]Author:[/b] Marsarah
 
 [line]
@@ -313,10 +313,17 @@ My mods are and will always be free to use. If you'd like to support my work, yo
 - Does not affect other containers.
 
 [size=4][b]🔧 Enemy Nameplate Mode[/b][/size]
-- Larger health bars, clearer colors and increased nameplate display distance.
+- Larger health bars, clearer colors and configurable nameplate display distance.
 - Distinct colors for bosses, enemies, neutral/tamed characters, players and PVP-enabled players.
 - Alerted/aggravated state changes name colors.
 - Modes: [b]BarsOnly, BarsWithHealth, BarsWithPercent, BarsWithBoth, Off[/b].
+
+[size=4][b]🔧 Enemy Nameplate Distance (%)[/b][/size]
+- Adjusts the maximum display distance of regular nameplates relative to vanilla.
+- Range: [b]50%–200%[/b], with 100% preserving the vanilla distance.
+- Default: [b]200%[/b], maintaining twice the vanilla distance.
+- Requires Enemy Nameplate Mode to be enabled.
+- Does not affect the separate boss nameplate display distance.
 
 [size=4][b]🔧 Show Taming Progress[/b][/size]
 - Displays taming percentage beneath the creature's health bar while acclimatizing.
@@ -402,6 +409,14 @@ Thanks for checking out Marsarah UI!
 Blaxxun-bloop - for ServerSync
 
 [size=5][b]📜 Version History[/b][/size]
+
+[size=4][b]v1.8.0[/b][/size]
+[b]Updates:[/b]
+- Extensive performance optimization across the mod, reducing unnecessary calculations, UI updates and memory allocations.
+- Optimized Enemy Nameplates, Taming Progress, Item Quality Indicator, Better Item Durability Bar, Detailed Hovers and Container Contents.
+- Optimized Summon Counter, Enhanced Notifications, Smart Biome, Alternate Biome Names, Current Time and Day, Inventory Weight and Slots, Ashlands Heat Meter, Boat Speed and Online Players.
+- Added Enemy Nameplate Distance (%), allowing the regular nameplate display distance to be adjusted between 50% and 200% of the vanilla distance.
+- Changed the default Alternate Biome Names mode from OneRow to TwoRows.
 
 [size=4][b]v1.7.2[/b][/size]
 [b]Updates:[/b]

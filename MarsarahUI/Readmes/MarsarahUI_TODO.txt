@@ -10,13 +10,34 @@ A. Fixes
 
 B. Updates
 ------------------------
+* General optimization: 
+  - Added shared sprite and font caching for vanilla assets (where used by the mod) to avoid repeated global asset searches.
+  - Cache Management: improved cleanup of obsolete UI references and cached assets.
+  - Logging: prevented unnecessary construction of expensive log messages.
+* Summon Counter: reduced creature scans and restricted calculations to the local player.
+* Enhanced Notifications: optimized sprite and font retrieval.
+* Alternate Biome Names: cached biome data and reduced text layout calculations.
+* Smart Biome: reduced equipment checks and unnecessary biome text calculations.
+* Enemy Nameplates: optimized component lookups, health text updates and cache management.
+* Enemy Nameplates: added a configurable display distance relative to the vanilla distance.
+* Taming Progress: optimized component lookups, progress updates and cache management.
+* Container Contents: cached item grouping, text formatting and icon layouts.
+* Detailed Hovers: reduced reflection overhead and repeated prefab lookups.
+* Item Quality Indicator: reduced component lookups, text generation and unnecessary UI updates.
+* Item Durability: cached UI references and reduced unnecessary UI updates.
+* Effective Configs: optimized value resolution and reduced unnecessary boxing.
+* Current Time and Day: optimized text formatting and day retrieval.
+* Inventory Weight and Slots: restricted calculations to the local player and cached formatted values.
+* Ashlands Heat Level: reduced unnecessary text and UI updates.
+* Boat Speed: reduced unnecessary text and UI updates.
+* Online Players: eliminated unnecessary player list copying and reduced UI updates.
+* Alternate Biome Names: changed the default display mode from OneRow to TwoRows.
 
 C. New additions
 ------------------------
 
 D. In Progress
 ------------------------
-* Overall mod optimization
 
 ============================================================
 TO IMPLEMENT / VERIFY

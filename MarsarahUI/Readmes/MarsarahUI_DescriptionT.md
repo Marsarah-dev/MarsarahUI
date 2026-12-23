@@ -1,6 +1,6 @@
 # <strong> Marsarah UI </strong>
 
-**Version:** 1.7.2  
+**Version:** 1.8.0  
 **Author:** Marsarah
 
 ---
@@ -313,10 +313,17 @@ https://paypal.me/Marsarah9
 - Does not affect other containers.
 
 ### <strong>🔧 Enemy Nameplate Mode</strong>
-- Reworks character nameplates with larger health bars, clearer colors and increased display distance.
+- Reworks character nameplates with larger health bars, clearer colors and configurable display distance.
 - Bosses, enemies, neutral/tamed characters, normal players and PVP-enabled players use distinct colors.
 - Alerted and aggravated states change creature-name colors.
 - Modes: **BarsOnly, BarsWithHealth, BarsWithPercent, BarsWithBoth, Off**.
+
+### <strong>🔧 Enemy Nameplate Distance (%)</strong>
+- Adjusts the maximum display distance of regular nameplates relative to vanilla.
+- Range: **50%–200%**, with 100% preserving the vanilla distance.
+- Default: **200%**, maintaining twice the vanilla distance.
+- Requires Enemy Nameplate Mode to be enabled.
+- Does not affect the separate boss nameplate display distance. 
 
 ### <strong>🔧 Show Taming Progress</strong>
 - Displays the current taming percentage beneath the creature's health bar while an animal is acclimatizing.

@@ -1,4 +1,4 @@
-Marsarah UI v1.7.2
+Marsarah UI v1.8.0
 ================================================================
 Marsarah UI is a standalone collection of UI and information improvements for Valheim.
 The features originally started as the UI section of Marsarah Tweaks and have now been separated into their own mod so players can use the interface improvements without installing the gameplay tweaks.
@@ -545,7 +545,7 @@ MOD CONFIGS
 -------------------- [Enemy Nameplate Mode] -------------------
 ► Description:
   Reworks character nameplates with larger health bars, clearer colors and optional health information.
-  Nameplate display distance is increased while enabled.
+  Nameplate display distance can be configured independently.
   Bosses, enemies, neutral/tamed characters, normal players and PVP-enabled players use distinct colors.
   Alerted/aggravated state changes creature-name colors.
 
@@ -555,6 +555,23 @@ MOD CONFIGS
   BarsWithPercent
   BarsWithBoth
   Off
+
+
+---------------- [Enemy Nameplate Distance (%)] ----------------
+► Description:
+  Adjusts the maximum display distance of regular nameplates relative to vanilla.
+
+► Details:
+  Requires Enemy Nameplate Mode to be enabled.
+  Does not affect the separate boss nameplate display distance.
+
+► Range:
+  50%–200%
+  50%  - half the vanilla distance.
+  100% - vanilla distance.
+  200% - twice the vanilla distance.
+
+► Default: 200%
 
 
 ------------------ [Show Taming Progress] ---------------------
@@ -819,6 +836,14 @@ Blaxxun-bloop - ServerSync
 
 VERSION HISTORY
 ================================================================
+
+v1.8.0
+- Updates:
+  - Extensive performance optimization across the mod, reducing unnecessary calculations, UI updates and memory allocations.
+  - Optimized Enemy Nameplates, Taming Progress, Item Quality Indicator, Better Item Durability Bar, Detailed Hovers and Container Contents.
+  - Optimized Summon Counter, Enhanced Notifications, Smart Biome, Alternate Biome Names, Current Time and Day, Inventory Weight and Slots, Ashlands Heat Meter, Boat Speed and Online Players.
+  - Added Enemy Nameplate Distance (%), allowing the regular nameplate display distance to be adjusted between 50% and 200% of the vanilla distance.
+  - Changed the default Alternate Biome Names mode from OneRow to TwoRows.
 
 v1.7.2
 - Updates:
